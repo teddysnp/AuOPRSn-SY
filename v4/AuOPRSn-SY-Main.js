@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Main
 // @namespace    AuOPR
-// @version      8.0.19.1
+// @version      8.0.20.1
 // @description  try to take over the world!
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -2621,7 +2621,7 @@
                 //console.log('showReviewedReview',missionGDoc);
                 //生成 ：三种任务po归类 ：待完成2|已完成1|未进池3|已终止4
                 //<a href='https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/images/"+missionlist1[k][0]+".png' target='_blank'>"+missionlist1[k][0]+"</a>
-                let tmmiss1="已审核：";let tmmiss2="未进池：";let tmmiss3="审核中：";let tmmiss4="";
+                let tmmiss1="已审核：";let tmmiss2="审核中：";let tmmiss3="未进池：";let tmmiss4="";
                 missionGDoc.forEach(item => {
                     //待完成
                     //console.log(item.title+':ownerstatus',item.ownerstatus);
@@ -2648,9 +2648,9 @@
                     //console.log('tmmiss3',tmmiss3);
                     let reviewwait = document.querySelector("#id-reviewheader-wait");
                     //console.log('reviewwait',reviewwait);
-                    if(reviewwait) reviewwait.innerHTML = tmmiss2;
+                    if(reviewwait) reviewwait.innerHTML = tmmiss3;
                     let reviewing = document.querySelector("#id-reviewheader-reviewing");
-                    if(reviewing) reviewing.innerHTML = tmmiss3;
+                    if(reviewing) reviewing.innerHTML = tmmiss2;
                     let reviewed = document.querySelector("#id-reviewheader-reviewed");
                     if(reviewed) reviewed.innerHTML = tmmiss1;
                 }
