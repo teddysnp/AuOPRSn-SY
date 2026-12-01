@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Follow
 // @namespace    AuOPR
-// @version      5.0.23.1
+// @version      5.0.24.1
 // @description  Following other people's review
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -1018,18 +1018,27 @@
     })(XMLHttpRequest.prototype.send);
 
     //*********************  通用函数 *********************//
-    const awaitElement = get => new Promise((resolve, reject) => {
-        let triesLeft = 10;
+    const awaitElement = (get, maxTries = 10, interval = 100) =>
+    new Promise((resolve, reject) => {
+        let triesLeft = maxTries;
+
         const queryLoop = () => {
             const ref = get();
-            if (ref) resolve(ref);
-            else if (!triesLeft) reject();
-            else setTimeout(queryLoop, 100);
-            triesLeft--;
-        }
+
+            if (ref) {
+                resolve(ref);
+            } else if (--triesLeft <= 0) {
+                reject(new Error("等待元素超时"));
+            } else {
+                setTimeout(queryLoop, interval);
+            }
+        };
+
         queryLoop();
     }).catch(e => {
-        console.log('Promise', e)});
+        console.log('Promise', e);
+        return null;
+    });
 
     /** 创建一个符合需求的自定义确认弹窗：完美解决原生 confirm 无法让“取消”按钮作为默认焦点的问题 */
     function showCustomConfirm(message, callback) {
@@ -1936,6 +1945,8 @@
         console.log(durl+"/portal/portalreview/portal." +id +".json");
         //因为单用户可能有访问接口限制，故查找审核文件是否存在还用公用接口，改SDK后，试用readR2File
         //let resp = readR2File("portal/portalreview/portal." +id +".json")
+                        //let dbtitle = (nbportal.find(p=>{return p.guid==rdata.duplicateOf})).title;
+
         let resp = U_XMLHttpRequest("GET",durl+"/portal/portalreview/portal." +id +".json")
         //await missionGDocFromSDK.readR2File("portal/portalreview/portal." +id +".json")
         .then(res => {
@@ -2146,20 +2157,15 @@
                         let dbtitle = (nbportal.find(p=>{return p.guid==rdata.duplicateOf})).title;
                         //console.log(dbtitle);
                         setTimeout(function(){
-                            const btn = document.querySelector(`#check-duplicates-card button[aria-label="${CSS.escape(dtitle)}"]`);
+                            const btn = document.querySelector(`#check-duplicates-card button[aria-label="${CSS.escape(dbtitle)}"]`);
                             btn?.click();
-                            /*
-                            //console.log(document.querySelector("[alt='"+dbtitle+"']"));
-                            if (document.querySelector("[alt='"+dbtitle+"']")) {
-                                document.querySelector("[alt='"+dbtitle+"']").click();
-
-                            } */
-                            setTimeout(function(){
-                                let dupbut = document.querySelector(".wf-duplicate-iw-content > .bg-wf-action-primary");
-                                if(dupbut){
-                                    dupbut.click();
+                             awaitElement(() => document.querySelector(".wf-duplicate-iw-content > .bg-wf-action-primary"), 30 , 500 )
+                                          .then((ref) => {
+                                if(ref){
+                                    ref.click();
+                                    console.log("click",ref);
                                 }
-                            },500);
+                             });
                         },500);
                     }
                 } else if(rdata.quality) {
