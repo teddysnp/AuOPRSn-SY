@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Options1
 // @namespace    AuOPR
-// @version      3.0.3
+// @version      3.0.5.1
 // @description  任务管理面板（双标签页+会话级折叠状态保持+SPA适配）
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -410,7 +410,11 @@
     }
 
     // 创建任务面板（内部结构不变，仅移除分割条子元素）
-    function createMissionPanel() {
+    function createMissionPanel(userEmail) {
+        let panel1 = document.querySelector(".mission-manager-panel");
+        console.log('panel1',panel1);
+        if(panel1) return panel1;
+
         //console.log('createMissionPanel');
         const panel = document.createElement('div');
         const isCollapsed = getCollapseState();
@@ -474,12 +478,14 @@
 
     //addPanelToMapView 函数（插入同级分割条）
     async function addPanelToMapView() {
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
         // 新版地图主容器
         const mapView = document.querySelector('[data-testid="mapview-page"]');
 
         if (mapView) {
 
-            const existingPanel = mapView.querySelector('.mission-panel');
+            const existingPanel = mapView.querySelector('.mission-manager-panel');
 
             // 同时检查是否已有分割条
             const existingResizer = mapView.querySelector('.panel-resizer');
@@ -488,7 +494,7 @@
 
                 injectStyles();
 
-                const missionPanel = createMissionPanel();
+                const missionPanel = createMissionPanel(userEmail);
 
                 // 创建同级分割条
                 const resizer = document.createElement('div');
@@ -597,7 +603,7 @@
     // ======================  任务管理 ======================
     let isInited = false;
     let popupContainer = null;
-    let userEmail = null;
+
     let performance = null;
 
     let missionGDocAll = [];
@@ -720,7 +726,16 @@
         return missionGDocAll;
     })();
 
+    const main = unsafeWindow.WayfarerMain;
+    async function initUser() {
+        // 等待用户信息初始化
+        await main.ready.userReady;
 
+        // 使用用户信息
+        console.log('mainuser',main.global.user.userEmail);
+        console.log('mainuser',main.global.user.performance);
+    }
+    initUser();
     // ================== 配置 - CloudFlare 结束 ===================//
 
     // 节点等待轮询函数
@@ -766,92 +781,6 @@
         }).catch(e => {
             console.log(`${method}:${url} 捕获错误：${e.message}`);
             throw e; // 重新抛出错误，让调用方处理
-        });
-    }
-
-    function getMissionFromCloudFlare() {
-        // 返回 Promise 对象，包裹异步请求逻辑
-        return new Promise(async (resolve, reject) => {
-            // 调用getDatasByStatus方法
-            const statusList = []; //["提交", "审核"]; // 状态列表数组（与方法定义匹配）
-            const cfClass = await missionGDocFromSDK.ready();
-            let filteredMarkers = missionGDocAll.filter(item => item.status === '提交' || item.status === '审核' );
-            missionGDoc = filteredMarkers;
-            console.log('option1',missionGDoc);
-            return;
-            cfClass.getDatasByStatus(
-                statusList,
-                (res) => {
-                    try {
-                        // 直接使用res，因为res已经是解析后的JSON对象
-                        let markercollection = res;
-                        // 筛选状态为'提交'或'审核'的元素
-                        let filteredMarkers = markercollection.filter(item => item.status === '提交' || item.status === '审核' );
-                        missionGDoc = filteredMarkers;
-                        //console.log('Options1-missionGDoc', missionGDoc);
-
-                        let filteredMarkersAll = markercollection.filter(item => item.status !== '定位' );
-                        //按日期submitteddate排序
-                        const sortedEntries = Object.entries(filteredMarkersAll).sort(([keyA, valA], [keyB, valB]) => {
-                            const dateA = new Date(valA.submitteddate || '');
-                            const dateB = new Date(valB.submitteddate || '');
-                            const timeA = dateA.getTime();
-                            const timeB = dateB.getTime();
-                            const isValidA = !isNaN(timeA);
-                            const isValidB = !isNaN(timeB);
-                            if (!isValidA && !isValidB) return 0;
-                            if (!isValidA) return 1;
-                            if (!isValidB) return -1;
-                            return timeB - timeA;
-                        });
-                        sortedEntries.forEach(([originalKey, item], index) => {
-                            missionGDocAll[index] = item;
-                        });
-                        console.log('Options1-missionGDocAll',missionGDocAll);
-
-                        localStorage.setItem("missionGDoc", JSON.stringify(missionGDoc));
-
-                        // 初始化 ownerstatus 字段
-                        missionGDoc.forEach(item => {
-                            item.ownerstatus = "";
-                        });
-                        //console.log("missionGDoc", missionGDoc);
-                        // 数据处理完成，触发 Promise 成功，返回处理后的数据
-                        resolve(missionGDoc);
-                    } catch (e) {
-                        console.log('读取任务错误', e);
-                        return;
-                    }
-                },
-                (err) => { // 错误回调：使用err参数
-                    console.log("读取错误", err); // 这里应该用err而不是error变量
-                }
-            );
-        });
-    }
-    // 简化getUser，只负责获取和解析原始数据
-    function getUser() {
-        return U_XMLHttpRequest("GET", "https://wayfarer.scopely.com/api/v1/vault/properties")
-            .then(res => {
-            //console.log("getUser 响应内容：", res);
-            if (!res) {
-                throw new Error("响应内容为空");
-            }
-
-            const restext = JSON.parse(res);
-            //console.log("getUser 解析结果：", restext);
-
-            // 仅验证响应结构，不处理数据
-            if (!restext.result?.socialProfile) {
-                throw new Error("响应结构不包含socialProfile");
-            }
-
-            // 返回完整解析结果，让外部处理
-            return restext;
-        })
-            .catch(e => {
-            console.log("getUser 处理失败：", e.message);
-            throw e;
         });
     }
 
@@ -1174,6 +1103,8 @@
     //核心函数：切换用户审核弹窗（重写版） @param {number} iowner - 传入的owner标识
     switchUserReviewDiv = async function(iowner) {
         console.log("switchUserReviewDiv", iowner);
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
         async function saveUserMark(id, userEmail, performance) {
             //通过worker提交打卡，避免同时更新的冲突(由worker解决冲突问题)
             console.log("正在通过 Worker 提交打卡...");
@@ -1514,7 +1445,10 @@
     async function generateReviewTable(storageKey, displayLimit) {
         await missionGDocReady;
         // 1. 安全读取并解析本地存储数据
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
         let reviewData = [];
+
         try {
             const storedData = localStorage.getItem(storageKey);
             if (storedData) {
@@ -1647,93 +1581,50 @@
 
     //跟审及上传HTML
     async function getFollowHTML() {
-        function getHTML() {
-            let sftitle="<table style='width:100%'><thead><tr><th style='width:20%'>ID</th><th style='width:15%'>名称</th><th style='width:8%'>纬度</th><th style='width:8%'>经度</th><th style='width:15%'>时间</th><th style='width:29%'>跟审情况</th></thead>";
-            let sfdetail = "";
-            let slocalfollow = [];
-            if(localStorage.getItem(userEmail+"follow")) slocalfollow = JSON.parse(localStorage.getItem(userEmail+"follow"));
-            //console.log(slocalfollow);
-            if(slocalfollow.length>0){
-                sfdetail+="<tbody>";
-                //console.log(slocalfollow[0]);
-                let icnt = 0;if (slocalfollow.length>followPortalDisplay) icnt = slocalfollow.length - followPortalDisplay;
-                for (let i=slocalfollow.length - 1;i>=icnt;i--){
-                    //let tmpDateTime = slocalfollow[i].dateTime ? (slocalfollow[i].dateTime.substring(0,10)+" "+slocalfollow[i].dateTime.substring(11,19)) : "";
-                    const tmpDateTime = slocalfollow[i].dateTime ? (new Date(slocalfollow[i].dateTime).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }).replace(/\//g, '-')) : "";
-                    //console.log(tmpDateTime); // 输出示例：2025-10-09 12:36:06（GMT+8 时间）
-                    sfdetail+="<tr><td><a class='my-portal-link' href='" + durl + "/portal/portaluseremail/portal." + slocalfollow[i].id + ".useremail.json'  target='_blank'>" + slocalfollow[i].id + "</a></td>"+
-                        "<td><a class='my-portal-link' href='" + durl + "/portal/portalreview/portal." + slocalfollow[i].id + ".json'  target='_blank'>" + slocalfollow[i].title + "</a></td>"+
-                        `<td><a class='my-portal-link' href="javascript:void(0);" onclick="openPortalOnMap(${slocalfollow[i].lat},${slocalfollow[i].lng},'${slocalfollow[i].id}')";>` + slocalfollow[i].lat + "</a></td>"+
-                        "<td>"+slocalfollow[i].lng+"</td><td>" + tmpDateTime + "</td><td>"+slocalfollow[i].review+"</td></tr>";
-                }
-                sfdetail+="</tbody></table>";
-            }
-            //console.log('sftitle+sfdetail',sftitle+sfdetail);
-            return sftitle+sfdetail;
-        }
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
         if(userEmail === null) {
-            // 先获取用户信息并等待完成
-            const restext = await getUser();
-            // 处理用户信息
-            userEmail = restext.result.socialProfile.email;
-            performance = restext.result.performance;
-            document.title = userEmail;
-            if (userEmail != null) {
-                localStorage.setItem("currentUser", userEmail);
-                return getHTML();
-            } else return "";
-            console.log("最终获取到的用户邮箱：", userEmail);
-        } else
-        {
-            return getHTML();
-        }
+            return "";
+        };
+        return getHTML(userEmail);
     }
     async function getUploadHTML() {
-        function getHTML() {
-            let sftitle="<table style='width:100%'><thead><tr><th style='width:20%'>ID</th><th style='width:15%'>名称</th><th style='width:8%'>纬度</th><th style='width:8%'>经度</th><th style='width:15%'>时间</th><th style='width:29%'>上传情况</th></thead>";
-            let sfdetail = "";
-            let slocalupload = [];
-            if(localStorage.getItem(userEmail+"upload")) slocalupload = JSON.parse(localStorage.getItem(userEmail+"upload"));
-            //console.log(slocalupload);
-            if(slocalupload.length>0){
-                sfdetail+="<tbody>";
-                //console.log(slocalupload[0]);
-                let icnt = 0;if (slocalupload.length>uploadPortalDisplay) icnt = slocalupload.length - uploadPortalDisplay;
-                for (let i=slocalupload.length - 1;i>=icnt;i--){
-                    const tmpDateTime = slocalupload[i].dateTime ? (new Date(slocalupload[i].dateTime).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }).replace(/\//g, '-')) : "";
-                    sfdetail+="<tr>" +
-                        "<td><a class='my-portal-link' href='" + durl + "/portal/portaluseremail/portal." + slocalupload[i].id + ".useremail.json'  target='_blank'>" + slocalupload[i].id + "</a></td>" +
-                        "<td><a class='my-portal-link' href='" + durl + "/portal/portalreview/portal." + slocalupload[i].id + ".json'  target='_blank'>" + slocalupload[i].title + "</a></td>" +
-                        `<td><a class='my-portal-link' href="javascript:void(0);" onclick="openPortalOnMap(${slocalupload[i].lat},${slocalupload[i].lng},'${slocalupload[i].id}')";>` + slocalupload[i].lat + "</a></td>" +
-                        "<td>"+slocalupload[i].lng+"</td>" +
-                        "<td>" + tmpDateTime + "</td>" +
-                        "<td>"+slocalupload[i].review+"</td></tr>";
-                }
-                sfdetail+="</tbody></table>";
-            }
-            //console.log('sftitle+sfdetail',sftitle+sfdetail);
-            return sftitle+sfdetail;
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
+        if (userEmail === null) {
+            return "";
         }
-        if(userEmail === null) {
-            // 先获取用户信息并等待完成
-            const restext = await getUser();
-            // 处理用户信息
-            userEmail = restext.result.socialProfile.email;
-            performance = restext.result.performance;
-            document.title = userEmail;
-            if (userEmail != null) {
-                localStorage.setItem("currentUser", userEmail);
-                return getHTML();
-            } else return "";
-            console.log("最终获取到的用户邮箱：", userEmail);
-        } else
-        {
-            return getHTML();
-        }
+        return getHTML(userEmail);
     }
-
+    function getHTML(userEmail) {
+        let sftitle="<table style='width:100%'><thead><tr><th style='width:20%'>ID</th><th style='width:15%'>名称</th><th style='width:8%'>纬度</th><th style='width:8%'>经度</th><th style='width:15%'>时间</th><th style='width:29%'>上传情况</th></thead>";
+        let sfdetail = "";
+        let slocalupload = [];
+        if(localStorage.getItem(userEmail+"upload")) slocalupload = JSON.parse(localStorage.getItem(userEmail+"upload"));
+        //console.log(slocalupload);
+        if(slocalupload.length>0){
+            sfdetail+="<tbody>";
+            //console.log(slocalupload[0]);
+            let icnt = 0;if (slocalupload.length>uploadPortalDisplay) icnt = slocalupload.length - uploadPortalDisplay;
+            for (let i=slocalupload.length - 1;i>=icnt;i--){
+                const tmpDateTime = slocalupload[i].dateTime ? (new Date(slocalupload[i].dateTime).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }).replace(/\//g, '-')) : "";
+                sfdetail+="<tr>" +
+                    "<td><a class='my-portal-link' href='" + durl + "/portal/portaluseremail/portal." + slocalupload[i].id + ".useremail.json'  target='_blank'>" + slocalupload[i].id + "</a></td>" +
+                    "<td><a class='my-portal-link' href='" + durl + "/portal/portalreview/portal." + slocalupload[i].id + ".json'  target='_blank'>" + slocalupload[i].title + "</a></td>" +
+                    `<td><a class='my-portal-link' href="javascript:void(0);" onclick="openPortalOnMap(${slocalupload[i].lat},${slocalupload[i].lng},'${slocalupload[i].id}')";>` + slocalupload[i].lat + "</a></td>" +
+                    "<td>"+slocalupload[i].lng+"</td>" +
+                    "<td>" + tmpDateTime + "</td>" +
+                    "<td>"+slocalupload[i].review+"</td></tr>";
+            }
+            sfdetail+="</tbody></table>";
+        }
+        //console.log('sftitle+sfdetail',sftitle+sfdetail);
+        return sftitle+sfdetail;
+    }
     //所有任务HTML(首页地图页，第二个标签：所有任务)
     async function getMissionHTMLAccepted(iowner) {
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
         function getHTML() {
             // 更新页面DOM
             let sHtml = `<div class='placestr1'></div>` ;
@@ -1790,14 +1681,6 @@
             return sHtml;
         }
         if(userEmail === null) {
-            console.log('userEmail.null',userEmail);
-            let restext = await getUser();
-            userEmail = restext.result.socialProfile.email;
-            performance = restext.result.performance;
-            document.title = userEmail;
-            if (userEmail != null) {
-                localStorage.setItem("currentUser", userEmail);
-            } else return "";
             console.log("最终获取到的用户邮箱：", userEmail);
             let sHtml = getHTML();
             //console.log('sHtml',sHtml);
@@ -1810,6 +1693,8 @@
     }
     //在审任务HTML
     async function getMissionHTML(iowner) {
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
         // 等待获取任务数据（现在处于async函数中，可安全使用await）
         //console.log(`getMissionHTML:${iowner}`);
         await missionGDocReady;
@@ -1818,17 +1703,7 @@
         console.log('options1',missionGDocFromSDK?.missionDirty);
 
         if(userEmail === null) {
-            // 先获取用户信息并等待完成
-            const restext = await getUser();
-            // 处理用户信息
-            userEmail = restext.result.socialProfile.email;
-            performance = restext.result.performance;
-            document.title = userEmail;
-
-            if (userEmail != null) {
-                localStorage.setItem("currentUser", userEmail);
-            } else return;
-            console.log("最终获取到的用户邮箱：", userEmail);
+            return ;
         }
         //调用generateReviewTable目的：更新已审标识
         // 处理池中评审列表（reviewLista → #privatePortal1）
