@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-CloudFlareSDK
 // @namespace    AuOPR
-// @version      2.1.2.1
+// @version      2.1.3.0
 // @description  AuOPRSn CloudFlare 公共 SDK
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
