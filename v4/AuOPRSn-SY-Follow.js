@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Follow
 // @namespace    AuOPR
-// @version      5.0.21.1
+// @version      5.0.23.1
 // @description  Following other people's review
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -25,7 +25,6 @@
     let autoreview = null;
     let portalData = null;
     let cloudReviewData = null;
-    let useremail = "";
     let missionGDoc = []; //从google doc读取的任务列表
     let missionGDocAll = [];
 
@@ -103,6 +102,17 @@
         //missionGDoc = JSON.parse(localStorage.missionGDoc);
         //getLocalMissionList();
     }
+    const main = unsafeWindow.WayfarerMain;
+    async function initUser() {
+        // 等待用户信息初始化
+        await main.ready.userReady;
+
+        // 使用用户信息
+        console.log('mainuser',main.global.user.userEmail);
+        console.log('mainuser',main.global.user.performance);
+    }
+    initUser();
+
     localStorage.setItem("reviewPortalAuto",reviewPortalAuto);
     listenLinkClick();
 
@@ -905,7 +915,7 @@
 //                this.addEventListener('load', getData, false);
             }
             if (url == '/api/v1/vault/properties' && method == 'GET') {
-                this.addEventListener('load', getUserPromise, false);
+                //this.addEventListener('load', getUserPromise, false);
             }
             if (url == '/api/v1/vault/review' && method == 'GET') {
                 this.addEventListener('load', injectLoadData, false);
@@ -1357,71 +1367,6 @@
 
 
     //*********************  User操作 *********************//
-    // 简化getUser，只负责获取和解析原始数据
-    function getUserPromise() {
-        return U_XMLHttpRequest("GET", "https://wayfarer.scopely.com/api/v1/vault/properties")
-            .then(res => {
-            //console.log("getUser 响应内容：", res);
-            if (!res) {
-                throw new Error("响应内容为空");
-            }
-
-            const restext = JSON.parse(res);
-            console.log("getUser 解析结果：", restext);
-
-            // 仅验证响应结构，不处理数据
-            if (!restext.result?.socialProfile) {
-                throw new Error("响应结构不包含socialProfile");
-            }
-
-            // 返回完整解析结果，让外部处理
-            return restext;
-        })
-            .catch(e => {
-            console.log("getUser 处理失败：", e.message);
-            throw e;
-        });
-    }
-    //不再使用
-    async function getUser() {
-
-        // 全局邮箱已经存在，直接返回
-        if (useremail) {
-            return useremail;
-        }
-
-        try {
-
-            const res = await U_XMLHttpRequest(
-                "GET",
-                "https://wayfarer.scopely.com/api/v1/vault/properties"
-            );
-
-            if (!res) {
-                return null;
-            }
-
-            const restext = JSON.parse(res);
-
-            const email = restext?.result?.socialProfile?.email;
-
-            if (email) {
-                useremail = email;
-                return email;
-            }
-
-            return null;
-
-        } catch (e) {
-
-            console.error("获取用户邮箱失败:", e);
-
-            return null;
-
-        }
-
-    }
-
 
     //*********************  Inject操作 *********************//
     function injectLoadData(response) {
@@ -1451,9 +1396,10 @@
     }
 
     //申请页面
-    function injectManage(response) {
+    async function injectManage(response) {
         const DISLOG = true;
-
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
         awaitElement(() => document.querySelector('app-submissions'))
             .then((ref) => {
             try {
@@ -1490,7 +1436,7 @@
                             if(Math.abs(item.lat-pData.submissions[i].lat)<=ilatdis & Math.abs(item.lng-pData.submissions[i].lng)<=ilngdis){
                                 if(DISLOG) console.log("Manager:有位置接近的");
                                 //当前用户与任务中申请者一致，并且nominatedID为空，或者有nominatedID与pData.submissions[i].id相同，并且名称一致
-                                if(((!item?.nominateID && useremail === item.submitter)|| item.nominateID === pData.submissions[i].id)
+                                if(((!item?.nominateID && userEmail === item.submitter)|| item.nominateID === pData.submissions[i].id)
                                      && (item.title === pData.submissions[i].title || item.title === pData.submissions[i].poiData?.title))
                                 //if( (item.title === pData.submissions[i].title) || ( ( item.title === pData.submissions[i].poiData.title) ) )
                                 {
@@ -1555,9 +1501,9 @@
                                         }
                                         //审核人写错 :
                                         if((pData.submissions[i].status === "VOTING" || pData.submissions[i].status === "NOMINATED" ||
-                                            pData.submissions[i].type === "NOMINATION" || pData.submissions[i].type === "EDIT_LOCATION") & item.submitter != useremail)
+                                            pData.submissions[i].type === "NOMINATION" || pData.submissions[i].type === "EDIT_LOCATION") & item.submitter != userEmail)
                                         {
-                                            item.submitter = useremail ;
+                                            item.submitter = userEmail ;
                                             isave=1;
                                             console.log("isave3：更新邮箱");
                                         }
@@ -1588,7 +1534,7 @@
                                     if(iTitle1 || iTitle2){
                                         if(new Date(pData.submissions[i].day + " 00:00:00").getTime() >= ( new Date (item.submitteddate + " 00:00:00").getTime() - iIsTitleRightDays ) ){
                                             if((pData.submissions[i].status === "VOTING" || pData.submissions[i].status === "NOMINATION" || pData.submissions.status === "NIANTIC_REVIEW")
-                                               & item.submitter === useremail) {
+                                               & item.submitter === userEmail) {
                                                console.log(pData.submissions[i].title || pData.submissions[i].poiData?.title || item.title);
                                             item.title = pData.submissions[i].title || pData.submissions[i].poiData?.title ;
                                             isave = 1;
@@ -2808,17 +2754,10 @@
     }
     //保存跟审记录 => 本地
     async function saveFollowData(followData) {
-        if(useremail === null || useremail === "" ){
-            const restext = await getUserPromise();
-            // 处理用户信息
-            useremail = restext.result.socialProfile.email;
-            if (!useremail) {
-                console.warn("无法获取用户邮箱，跳过跟审记录保存");
-                return;
-            }
-        }
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
 
-        const storageKey = useremail + "follow";
+        const storageKey = userEmail + "follow";
         let followList = [];
         try {
             const savedData = localStorage.getItem(storageKey);
@@ -2857,17 +2796,10 @@
 
     //保存上传记录 => 本地
     async function saveUploadHistory(tmpupload) {
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
 
-        if (!useremail) {
-            const userInfo = await getUserPromise();
-            const useremail = userInfo?.result?.socialProfile?.email;
-            if (!useremail) {
-                console.warn("无法获取用户邮箱，取消本地保存上传记录:", tmpupload.id || '无id');
-                return;
-            }
-        }
-
-        const storageKey = useremail + "upload";
+        const storageKey = userEmail + "upload";
 
         let localpd = [];
 
@@ -2924,6 +2856,10 @@
     async function uploadPostData(data) {
 
         const DISLOG = false;
+
+        await main.ready.userReady;
+        let userEmail = main.global.user.userEmail;
+
         // =====================================================
         // 1. 标准化上传数据
         // =====================================================
@@ -2951,18 +2887,6 @@
 
             return;
 
-        }
-
-        // =====================================================
-        // 2. 获取用户邮箱
-        // =====================================================
-        if (!useremail) {
-            const userInfo = await getUserPromise();
-            const useremail = userInfo?.result?.socialProfile?.email;
-            if (!useremail) {
-                console.warn("无法获取用户邮箱，取消上传:", id);
-                return;
-            }
         }
 
         // =====================================================
@@ -3025,7 +2949,7 @@
         // =====================================================
 
         uploadData.UserReview = tmpupload.review;
-        uploadData.UserEmail = useremail;
+        uploadData.UserEmail = userEmail;
         uploadData.reviewFlag = "更新";
 
         // =====================================================
@@ -3532,345 +3456,6 @@
 
         return review;
 
-    }
-
-    //备份版本，不再使用
-    async function savePostData1(data){
-
-        const DISLOG = false;
-        //console.log("传入的审核数据",data);
-        //云端非空：跟审
-        //console.log("rd1",rd1);console.log("rd2",rd2);console.log("jsondata0",JSON.parse(data[0]));
-        if(cloudReviewData === null) {
-            if(isUserClick) uploadPostData(portalData,data,0,false);
-            return;
-        }
-
-        let rd1=cloudReviewData;
-        let rd2=structuredClone(data);
-
-        let tmpfollow = {id:null,title:null,lat:null,lng:null,review:null,dateTime:null};
-
-        try{
-            //console.log("savePostData-portalData",portalData);
-            //console.log("savePostData-tmpfollow",tmpfollow);
-            //console.log("savePostData-data",data);
-            tmpfollow.id = rd2.id;tmpfollow.title=portalData.title;tmpfollow.lat=portalData.lat;tmpfollow.lng=portalData.lng;
-            //console.log("rd2.EDIT,selectedLocationHash",rd2.type === "EDIT" & rd2.selectedLocationHash !== null);
-            if(rd2.type === "EDIT" & rd2.selectedLocationHash !== null){
-                let ilat = null;let ilng = null; let idlat = null;let idlng = null; let stmp ="";
-                for(const item of portalData.locationEdits) {
-                    if(item.hash === rd1.selectedLocationHash){
-                        ilat = item.lat; ilng = item.lng;
-                    }
-                    if(item.hash === rd2.selectedLocationHash){
-                        idlat = item.lat; idlng = item.lng;
-                    }
-                }
-                //console.log("ilat",ilat);
-                //console.log("idlat",idlat);
-                if(idlat !== null) {
-                    if(ilat > portalData.lat ) stmp = "上:"+ilat;
-                    if(ilat < portalData.lat ) stmp = "下:"+ilat;
-                    if(ilat === portalData.lat ) stmp = "不变:"+ilat;
-                    if(ilng > portalData.lng ) stmp += ";右:"+ilng;
-                    if(ilng < portalData.lng ) stmp += ";左:"+ilng;
-                    if(ilng === portalData.lng ) stmp += ";不变:"+ilng;
-                    if(rd1.selectedLocationHash === rd2.selectedLocationHash){
-                        tmpfollow.review = stmp + "|与云一致";
-                    } else {
-                        stmp += "|实际:";
-                        if(idlat > portalData.lat ) stmp += "上:"+idlat;
-                        if(idlat < portalData.lat ) stmp += "下:"+idlat;
-                        if(idlat === portalData.lat ) stmp += "不变:"+idlat;
-                        if(idlng > portalData.lng ) stmp += ";右:"+idlng;
-                        if(idlng < portalData.lng ) stmp += ";左:"+idlng;
-                        if(idlng === portalData.lng ) stmp += ";不变:"+idlng;
-                        tmpfollow.review = stmp;
-                    }
-                    //console.log("savePostData-tmpfollow",tmpfollow);
-                }
-            }
-
-            let localpd1 = [];
-            tmpfollow.dateTime = new Date();
-            if(useremail === null || useremail === "" ){
-                const restext = await getUserPromise();
-                // 处理用户信息
-                useremail = restext.result.socialProfile.email;
-                if(localStorage.getItem(useremail+"follow")) localpd1 = JSON.parse(localStorage.getItem(useremail+"follow"));
-                if(DISLOG) console.log("得到用户并保存跟审-"+useremail,tmpfollow);
-                if(localpd1.length === 0){
-                    //console.log(useremail+"follow 1",JSON.stringify(tmpfollow));
-                    localStorage.setItem(useremail+"follow","["+JSON.stringify(tmpfollow)+"]");
-                } else {
-                    //console.log(useremail+"follow n",JSON.stringify(tmpfollow));
-                    localpd1.push(tmpfollow);
-                    localStorage.setItem(useremail+"follow",JSON.stringify(localpd1));
-                }
-            } else {
-                if(DISLOG) console.log("跟审useremail",useremail);
-                if(localStorage.getItem(useremail+"follow")) localpd1 = JSON.parse(localStorage.getItem(useremail+"follow"));
-                if(DISLOG) console.log("保存跟审-"+useremail,tmpfollow);
-                if(localpd1.length === 0){
-                    //console.log(useremail+"follow 1",JSON.stringify(tmpfollow));
-                    localStorage.setItem(useremail+"follow","["+JSON.stringify(tmpfollow)+"]");
-                } else {
-                    //console.log(useremail+"follow n",JSON.stringify(tmpfollow));
-                    localpd1.push(tmpfollow);
-                    localStorage.setItem(useremail+"follow",JSON.stringify(localpd1));
-                }
-            }
-        } catch(e){
-            console.log("错误",e);
-        }
-
-
-        let iautolabel = document.querySelector("p[id='idautolabel']");
-        if(DISLOG) console.log("云审核数据:",rd1);
-        if(rd1) {
-            rd1.acceptCategories=null;rd1.rejectCategories=null;
-            if(!rd1.skip) rd1.skip=false;
-        }
-        if(DISLOG) console.log("本次审核数据:",rd2);
-        if(rd2) {
-            rd2.acceptCategories=null;rd2.rejectCategories=null;
-            if(!rd2.skip) rd2.skip=false;
-        }
-        let rs1=JSON.stringify(rd1);let rs2=JSON.stringify(rd2);
-        let rsstr = "";
-        if(areObjectsEqual(rd1,rd2)) rsstr = "一致"; else rsstr = "不一致";
-        if(DISLOG) console.log("本地与云对比 : rsstr",rsstr);
-        if(DISLOG) console.log("调用上传接口",isUserClick);
-        setTimeout(function(){
-
-            if(tmpfollow.id != null){
-                let localpd1 = [];
-                if(localStorage.getItem(useremail+"follow")) localpd1 = JSON.parse(localStorage.getItem(useremail+"follow"));
-                if(localpd1.length === 0){
-                    //console.log("saving local follow 1");
-                    localStorage.setItem(useremail+"follow","["+JSON.stringify(tmpfollow)+"]");
-                } else {
-                    //console.log("saving local follow n");
-                    localpd1.push(tmpfollow);
-                    localStorage.setItem(useremail+"follow",JSON.stringify(localpd1));
-                }
-            }
-
-            if(isUserClick && rsstr === "不一致") {
-                uploadPostData(portalData,data,0,false);
-            } else {
-                const item = missionGDoc.find(item => item.title === portalData.title);
-                if(item){
-                    console.log("被迫上传",rd2.id+":"+portalData.title);
-                    uploadPostData(portalData,data,0,false);
-                }
-                if(DISLOG) console.log("不上传",rd2.id+":"+portalData.title);
-                console.log("⏸审核结束:",rd2.id+":"+portalData.title);
-            }
-        },200);
-        /*
-        if(iautolabel){
-        if (iautolabel.textContent == "手动" & rsstr === "不一致"){
-            //console.log("data",JSON.parse(data));
-            //uploadPostData(portalData,data,0,false);
-        }
-        } else {
-            console.log("与云对比时发生错误，无法读取iautolabel标签");
-        } */
-    };
-
-    // 以下四个函数不再使用
-    //判断是否需要上传审核至云端，及保存至本地：用户+upload
-    function uploadPostDataolder(pdata,rdata,icloud,iskip){
-        let data = rdata ;
-        //console.log("检查是否需要上传审核数据...");
-        //console.log(data);
-        //console.log(iskip);
-        let localpd = [];
-        if(localStorage.getItem(useremail+"upload")) localpd = JSON.parse(localStorage.getItem(useremail+"upload"));
-        let tmpupload={id:null,title:null,lat:null,lng:null,review:null,dateTime:null};
-        tmpupload.id=data.id; tmpupload.dateTime = new Date();
-
-        if(data.id=pdata.id){
-            tmpupload.title=pdata.title;tmpupload.lat=pdata.lat;tmpupload.lng=pdata.lng;
-        }
-        let isave =0;
-        data.skip = false ;
-        if(iskip & icloud==0){
-            tmpupload.review="skip";
-            isave=1;
-            data.skip = true;
-        } else if(data.type=="NEW"){
-//            console.log("duplicate",data.duplicate);
-//            console.log("rejectReasons",data.rejectReasons);
-            if(data.duplicate || data.rejectReasons ){
-//                console.log("duplicate or rejectReasons");
-                if(data.duplicate) tmpupload.review="重复:"+data.duplicateOf; else tmpupload.review="否决:" + data.rejectReasons;
-                isave=1;
-            } else if(data.cultural){
-                if(data.cultural==5 & data.exercise==5 & data.location==5 & data.quality==5 & data.safety==5 & data.socialize==5 & data.uniqueness==5){
-//                    console.log("five stars!");
-                    tmpupload.review = "五星";
-                    isave=1;
-                } else {
-                    if(pdata.nearbyPortals.find(p=>{return p.title==pdata.title})){
-                        isave=1;
-                    }
-                }
-            }
-            if(data.newLocation) {tmpupload.review = tmpupload.review+":挪"+data.newLocation; isave=1}
-            else {
-                function scoreToChar(score) {
-                    if (score === 5) return "Y";
-                    if (score === 3) return "D";
-                    if (score === 1) return "N";
-                    return "";
-                }
-                tmpupload.review =
-                    scoreToChar(rdata.quality) +
-                    scoreToChar(rdata.safety) +
-                    scoreToChar(rdata.location) +
-                    scoreToChar(rdata.uniqueness) +
-                    scoreToChar(rdata.socialize) +
-                    scoreToChar(rdata.exercise) +
-                    scoreToChar(rdata.cultural);
-                if(tmpupload.review === "YYYYYYY") tmpupload.review = "五星" ;
-            }
-        } else if(data.type=="EDIT"){
-            //pdata.locationEdits[i].hash = data.selectedhash => pdata.locationEdits[i].value
-            let ilat = null;let ilng = null;
-            for(const item of pdata.locationEdits) {
-                if(item.hash === data.selectedLocationHash){
-                    ilat = item.lat; ilng = item.lng;
-                }
-            }
-            if(ilat !== null) {
-                let stmp = "";
-                if(ilat > pdata.lat ) stmp = "上:"+pdata.lat+'=>'+ilat;
-                if(ilat < pdata.lat ) stmp = "下:"+pdata.lat+'=>'+ilat;
-                if(ilat === pdata.lat ) stmp = "上下不变:"+pdata.lat;
-                if(ilng > pdata.lng ) stmp += ";右:"+pdata.lng+'=>'+ilng;
-                if(ilng < pdata.lng ) stmp += ";左:"+pdata.lng+'=>'+ilng;
-                if(ilng === pdata.lng ) stmp += ";左右不变:"+pdata.lng;
-                tmpupload.review=stmp;
-            }
-            isave=1;
-        } else if(data.type=="PHOTO"){
-            tmpupload.review = "PHOTO" ;
-            isave=1;
-        }
-        //console.log("isave",isave);
-        //用于保存用户审核结果
-        if(isave==1){
-            data.UserReview = tmpupload.review ;
-            data.UserEmail = useremail;
-            data.reviewFlag = "更新";
-            try{
-                //console.log("上传审核结果...");
-                if(icloud==0 || icloud==2){
-                    //保存至本地
-                    if(localpd.length==0){
-                        localStorage.setItem(useremail+"upload","["+JSON.stringify(tmpupload)+"]");
-                    } else {
-                        localpd.push(tmpupload);
-                        localStorage.setItem(useremail+"upload",JSON.stringify(localpd));
-                    }
-                    //上传至云端
-                    console.log("上传...",data.id);
-                    //gmrequest("PUT",surl,"portal/portalreview/portal."+data.id,JSON.stringify(data));
-                    uploadDataToR2("portal/portalreview/","portal."+data.id+".json",data);
-                    console.log("审核结束:",data.id);
-                } else {
-                    //保存审核记录至本地：以下未调试
-                    let creviewlist =[];
-                    creviewlist= JSON.parse(localStorage.reviewList);
-                    if(creviewlist==null) {creviewlist = []};
-                    let tmp ='{\"id\":\"'+data.id+'\",\"date\":\"'+ formatDate(new Date(),"yyyy-MM-dd")+'\"}';
-                    //                    console.log("tmp",tmp);
-                    creviewlist.push(tmp);
-                    localStorage.setItem("reviewList",JSON.stringify(creviewlist));
-                    let creviewdata =[];
-                    creviewdata = JSON.parse(localStorage.getItem(data.id));
-                    if(creviewdata==null) {
-                        creviewdata=[];
-                    }
-                    creviewdata.push(JSON.stringify(data));
-                    localStorage.setItem(data.id,JSON.stringify(creviewdata));
-                    console.log("saved");
-                }
-            } catch(e){
-                console.log(e);
-            }
-        } else {
-            console.log('不上传tmpupload：',tmpupload);
-            //data.reviewFlag = "跟审";
-            console.log("用户审核记录上传...",data.id);
-            //gmrequest("PUT",surl,"portal/portalreview/portal."+data.id,JSON.stringify(data));
-            //uploadDataToR2("portal/portalreview/","portal."+data.id+".json",data);
-            console.log("审核结束:",data.id);
-            //let iup = document.getElementById("iduplabel");
-            //if(iup) iup.style="font-weight:bold;color:#f6f5ec";
-        }
-    }
-    //*********************  挪po排序操作 *********************//
-    //返回排好序的挪po点集合
-    function getclickedbtn(ptstruct,iplan){
-        let ilen=ptstruct.length;
-        if (ilen<=0) return null;
-        if (ilen==1) return ptstruct[0].aria-describedby;
-        return resort(ptstruct,iplan);
-    }
-    //按挪的计划，对挪po点集合进行排序
-    function resort(ptstruct,iplan){
-        //    console.log(ptstruct[0].left);
-        if(iplan<=10){
-            for(let i=0;i<ptstruct.length;i++){
-                for(let j=0;j<ptstruct.length - 1;j++){
-                    let tmp = ptstruct[j];
-                    if(parseInt(ptstruct[j].left) > parseInt(ptstruct[j+1].left)){
-                        tmp = ptstruct[j];
-                        ptstruct[j]=ptstruct[j+1];
-                        ptstruct[j+1]=tmp;
-                    }
-                }
-            }
-        }
-        if(iplan>10){
-            for(let i=0;i<ptstruct.length;i++){
-                for(let j=0;j<ptstruct.length - 1;j++){
-                    let tmp = ptstruct[j];
-                    if(parseInt(ptstruct[j].top) > parseInt(ptstruct[j+1].top)){
-                        tmp = ptstruct[j];
-                        ptstruct[j]=ptstruct[j+1];
-                        ptstruct[j+1]=tmp;
-                    }
-                }
-            }
-        }
-        return ptstruct;
-    }
-    //得到挪po的点坐标集合，屏幕坐标
-    function getbtnStruct(ptbutton){
-        let ptall = [];
-        ptbutton.forEach((ptbtn) => {
-            let ptbtaria = ptbtn.getAttribute("aria-describedby");
-            let ptbtnatt = ptbtn.getAttribute('style');
-            while(ptbtnatt.indexOf(" ")>0) {
-                ptbtnatt = ptbtnatt.replace(" ","");
-            }
-            ptbtnatt = ptbtnatt.replaceAll(":",'":"');
-            ptbtnatt = ptbtnatt.replaceAll(";",'","');
-            ptbtnatt = ptbtnatt.replaceAll("px","");
-            ptbtnatt = '{"aria-describedby":"'+ptbtaria+'","'+ptbtnatt.substr(0,ptbtnatt.length-2)+"}";
-            //                    ptbtnatt='{"'+ptbtnatt.substr(0,ptbtnatt.length-2)+"}";
-            //      console.log(ptbtnatt);
-            ptbtnatt=JSON.parse(ptbtnatt);
-            //      console.log(ptbtnatt);
-            ptall.push(ptbtnatt);
-        })
-        //    console.log(ptall);
-        return ptall;
     }
 
 
