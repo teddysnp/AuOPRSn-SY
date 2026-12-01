@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Main
 // @namespace    AuOPR
-// @version      8.0.20.1
+// @version      8.0.22.1
 // @description  try to take over the world!
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -18,64 +18,71 @@
 (function() {
 
     //log switch
-    const DIS_MISSION_LOG = false;
-    const DIS_USER_LOG = false;
-    const DIS_REVIEWMARK_LOG = false;
-    const DIS_NETWORK_LOG = false;
-    const DIS_REVIEW_START = false;
-    const DISMAINLOG = true;
-
     const DISLOG1 = "启动审核main";
     const DISLOG2 = "提交审核main";
-    //变量区
+    //////////////////  变量区  ////////////////////
     let mywin = window;
+    //全局变量
+    const global = {
+        user: {
+            userEmail: null,
+            userName: null,
+            performance: null
+        },
+        portalData: null,
+        mission: {
+            name: "",
+            location: "",
+            action: "",
+            type: "",
+            done: "",
+            dt: ""
+        },
+        missionAll: null
+    };
+    const config = {
+        review:{
+            missiondisplay: true,
+            reviewTime: 20,  //审po时间为20分钟，用于倒计时
+            ilatdis: 0.002,
+            ilngdis: 0.002,
+            reviewTime: 20,  //审po时间为20分钟，用于倒计时
+            postPeriod: [25,30],  //自动提交前倒计时，将在此时间内随机生成一个，单位：秒
+            postTimeoutLimit: 60//剩余时间小于postTimeoutLimit时将强制提交，单位：秒
+
+        },
+        record:{
+            saveportalcnt1: 500,  //本地保存池中审po数量，超过此数量将不保存，先进先出原则
+            saveportalcnt2: 500,  //本地保存池外审po数量，超过此数量将不保存，先进先出原则
+            followPortalDisplay: 30,    //首页显示的跟审数量
+            expirePortalDisplay: 10,    //首页显示的超时数量
+            uploadPortalDisplay: 30,    //首页显示的上传数量
+            privatePortalDisplay1: 50,  //首页列表中显示池中已审po数量
+            privatePortalDisplay2: 50,  //首页列表中显示非池已审po数量
+            recentPo: 10                //首页显示最近审过的池中po数量
+        }
+    };
     //如果任务中没有，可以修改此处应急，遇到下列名称的po时，会当成池中po进行审核
     let gpausePortal=["白白的鹅111","腾飞111","无锡记忆——河边洗衣三少妇11。","Curved monument11"];
-    let gpausePortalString=["重复了-白白的大鹅","重复了-马踏飞燕","重复了-洗刷刷","重复了"];
-    let mission ={  //名称,位置,开始,类型,已审,时间
-        name: "",
-        location: "",
-        action: "",
-        type: "",
-        done: "",
-        dt: ""
-    };
+
     let missiondisplay = "true";
-    let missionGDoc = []; //从google doc读取的任务列表
+
     let missionlist=[]; //0-title;1-lat,lng;2-status:voting;3-types:新增/编辑/图片;4-:true/false本用户是否审核;5-submitterdate:yyyy-mm-dd;6-status=accept:ok
                         //7-lat;8-lng;9-submitter:email;10-:portal ID;11-moveoptions+moveplace:1-10 11-20;12-:开审日期 yyyy-mm-dd
+
+    let autoReview = null;
+
+    //VIP区，此区内的portal将无条件五星，格式为：中心点纬度,中心点经度,纬度半径(1/10000),纬度半径(1/10000)
+    let private=[[41.7485825,123.4324825,230,380],[41.803847,123.357713,910,920],[42.2828685,125.738134,3408,5517],[41.755547,123.288777,940,1140],[41.81979911, 123.25708028,910,920],[41.810820,123.376373,547,1036]];
+    let ilatdis = 0.002; let ilngdis = 0.002; //判断池中和任务po是否一致时，两者经纬度相差的度数
+
     let privatePortal = ["占位po"];
     let editGYMPhoto = ["重型皮带轮"];//不再使用，将同commitScorePhoto一并删除
     //早期有错误无法审核的po
     let errPortal = ["b7a1c45e923048e0be225bbc264f9161","08196910e908e2613194624f7c04a46e"];
     //quality:准确 safety:安全 location:永久 uniqueness:独特 socialize:社交 exercise:运动 cultural:探索
 
-    let tryNumber = 10;
-    let expireTime = null;
-    let reviewTime = 20;  //审po时间为20分钟，用于倒计时
-    let autoReview = null;
-    let reviewPortalAuto = "true";
-    let editGYMAuto = "true";//不再使用，删除时需与commitScoreEdit及监听XMLHttpRequest里一并删除
-    let postPeriod=[25,30];  //自动提交前倒计时，将在此时间内随机生成一个，单位：秒
-    let postTimeoutLimit = 60;//剩余时间小于postTimeoutLimit时将强制提交，单位：秒
-    //let submitCountDown = null;
-    let userID = null;
-    let userEmail = null;//用户邮箱，在加载时从网络读取，用于识别当前用户，并做为审po关键标识用于审核、更新和保存
-    let performance = null;//用户评价，展示用
-    let submitButtonClicked = false;
-    let scoreAlready = false;
-    let saveportalcnt1 = 500;  //本地保存池中审po数量，超过此数量将不保存，先进先出原则
-    let saveportalcnt2 = 500;  //本地保存池外审po数量，超过此数量将不保存，先进先出原则
-    let followPortalDisplay = 30;    //首页显示的跟审数量
-    let expirePortalDisplay = 10;    //首页显示的超时数量
-    let uploadPortalDisplay = 30;    //首页显示的上传数量
-    let privatePortalDisplay1 = 50;  //首页列表中显示池中已审po数量
-    let privatePortalDisplay2 = 50;  //首页列表中显示非池已审po数量
-    let recentPo = 10;//首页显示最近审过的池中po数量
-    let portalData = null;//当前审核的portal数据
-    //VIP区，此区内的portal将无条件五星，格式为：中心点纬度,中心点经度,纬度半径(1/10000),纬度半径(1/10000)
-    let private=[[41.7485825,123.4324825,230,380],[41.803847,123.357713,910,920],[42.2828685,125.738134,3408,5517],[41.755547,123.288777,940,1140],[41.81979911, 123.25708028,910,920],[41.810820,123.376373,547,1036]];
-    let ilatdis = 0.002; let ilngdis = 0.002; //判断池中和任务po是否一致时，两者经纬度相差的度数
+
     let timer = null;
     let ttm = null;
 
@@ -92,6 +99,7 @@
 
     const loginNotice = null;
 
+    //*********************  启动及配置 *********************//
     //首次运行显示警告
     let iWarning=0;
     if(localStorage.Warning) {
@@ -143,32 +151,75 @@
     }
 
     console.log("mywin",mywin.location);
-    mywin.onload = async function() {
-        if(DIS_USER_LOG) console.log("onload","start");
-        // 先获取用户信息并等待完成
-        const restext = await getUser();
-        if(DIS_USER_LOG) console.log('restext',restext);
 
-        // 处理用户信息
-          if(restext.result.socialProfile){
-              userEmail = restext.result.socialProfile.email;
-              performance = restext.result.performance;
-              document.title = userEmail;
-          }
+    const ready = {
+        userReady: null
+    };
+    // 暴露给其他脚本
+    unsafeWindow.WayfarerMain = {
+        global,
+        ready
+    };
+    // 提前创建 Promise
+    let resolveUserReady;
+    let rejectUserReady;
 
-        if (userEmail) {
-            localStorage.setItem("currentUser", userEmail);
-            localStorage.setItem("currentUserPerformance", performance);
-            document.title = userEmail;
+    ready.userReady = new Promise((resolve, reject) => {
+        resolveUserReady = resolve;
+        rejectUserReady = reject;
+    });
+
+    window.addEventListener("load", async () => {
+        try {
+            const result = await initUser();
+            resolveUserReady(result);
+        } catch (e) {
+            rejectUserReady(e);
         }
+    });
 
-        //missionGDoc = JSON.parse(localStorage.missionGDoc);
-        //console.log(mywin.location.href);
-        //如果是在展示页，那么获取用户的动作在XMLHttpRequest-showReviewedHome中完成
-        if(mywin.location.href != "https://wayfarer.scopely.com/mapview")
-        {
-            if(DIS_MISSION_LOG) console.log("getmissionload");
-            //await getMissionFromCloudFlare();
+    //*********************  user操作 *********************//
+    // 获取用户信息（！！！重要，其它脚本中user也依赖）
+    function getUser() {
+        return U_XMLHttpRequest(
+            "GET",
+            "https://wayfarer.scopely.com/api/v1/vault/properties"
+        )
+            .then(res => {
+            if (!res) throw new Error("响应内容为空");
+
+            const restext = JSON.parse(res);
+
+            if (!restext.result?.socialProfile) {
+                throw new Error("响应结构不包含 socialProfile");
+            }
+
+            return restext;
+        });
+    }
+
+    // 初始化用户信息
+    async function initUser() {
+        let DISLOG = false;
+        try {
+            const restext = await getUser();
+
+            if (DISLOG) console.log("用户信息：", restext);
+
+            global.user.userEmail = restext.result.socialProfile.email;
+            global.user.performance = restext.result.performance;
+
+            if (global.user.userEmail) {
+                localStorage.setItem("currentUser", global.user.userEmail);
+                localStorage.setItem("currentUserPerformance", global.user.performance);
+                document.title = global.user.userEmail;
+            }
+
+            return true;
+
+        } catch (e) {
+            console.error("用户信息初始化失败：", e.message);
+            throw e;
         }
     }
 
@@ -230,11 +281,19 @@
         }
     };
 
+    //*********************  任务操作 *********************//
+    function getMission() {
+        return global.mission;
+    }
+    function getMissionAll() {
+        return global.missionAll;
+    }
+
     //*********************  CloudFlare SDK操作 *********************//
-    const missionGDocFromSDK = {
+    const missionFromSDK = {
         get data() {
             const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
-            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionGDoc ?? [];
+            return unsafeWindow.AuOPRSnCloudFlareSDK?.mission ?? [];
         },
         get cfClass() {
             return unsafeWindow.AuOPRSnCloudFlareSDK?.cfClass;
@@ -291,359 +350,15 @@
     }
     // 等待 SDK 和首次数据初始化完成
 
-    const missionGDocReady = (async () => {
-        missionGDocAll = await missionGDocFromSDK.ready();
-        let filteredMarkers = missionGDocAll.filter(item => item.status === '提交' || item.status === '审核' );
-        missionGDoc = filteredMarkers;
-        console.log('follow',missionGDoc);
-        return missionGDocAll;
+    const missionReady = (async () => {
+        global.missionAll = await missionFromSDK.ready();
+        let filteredMarkers = global.missionAll.filter(item => item.status === '提交' || item.status === '审核' );
+        global.mission = filteredMarkers;
+        console.log('follow',global.mission);
+        return global.missionAll;
     })();
 
-
-  /*
-    // 配置 - CloudFlare
-    const CONFIG = {
-        BASE_URL: 'https://wayfarer.teddysnp.ccwu.cc',
-        SECRET_KEY: 'warfarer-review', // 与Worker中相同的密钥
-        DEFAULT_FOLDER: 'defaultpath/' // 本地指定的存储路径，可随时修改
-    };
-    const cfClass = {
-        // 1. 按id查询单条数据
-        getDataById: function(id, success, error) {
-            $.ajax({
-                method: "GET",
-                url: `${CONFIG.BASE_URL}/data/${id}`,
-                headers: { "Content-Type": "application/json" ,"X-API-Key": userSettings.SECRET_KEY},
-                success: (response) => {
-                    success(response);
-                },
-                error: (xhr) => {
-                    try {
-                        const errorData = JSON.parse(xhr.responseText);
-                        error(`查询失败：${errorData.error}`);
-                    } catch (e) {
-                        error(`网络错误：${xhr.statusText}`);
-                    }
-                }
-            });
-        },
-
-        // 2. 按status批量查询
-        getDatasByStatus: function(statusList, success, error) {
-            const params = new URLSearchParams();
-            statusList.forEach(s => params.append("status", s));
-            $.ajax({
-                method: "GET",
-                url: `${CONFIG.BASE_URL}/mission/data?${params.toString()}`,
-                headers: { "Content-Type": "application/json" ,"X-API-Key": userSettings.SECRET_KEY},
-                success: (response) => {
-                    success(response);
-                },
-                error: (xhr) => {
-                    try {
-                        const errorData = JSON.parse(xhr.responseText);
-                        console.warn(`查询失败：${errorData.error}`,errorData);
-                        error(`查询失败：${errorData.error}`);
-                    } catch (e) {
-                        console.warn(`网络错误：${xhr.statusText}`,e);
-                        error(`网络错误：${xhr.statusText}`);
-                    }
-                }
-            });
-        },
-
-        // 3. 新增数据（自动生成id）
-        addData: function(data, success, error) {
-            // 判断数据类型是否为FormData
-            const isFormData = data instanceof FormData;
-            let url = `${CONFIG.BASE_URL}/data`;
-            // 动态决定请求方法：有id则用PUT，无id则用POST
-            let method = "POST";
-
-            // 检查是否有id
-            const hasId = isFormData ? data.has('id') : (data && data.id !== undefined && data.id !== null && data.id !== "");
-
-            if (hasId) {
-                const id = isFormData ? data.get('id') : data.id;
-                url = `${CONFIG.BASE_URL}/data/${id}`;
-                method = "PUT"; // 有id时使用PUT方法（对应服务器的更新接口）
-            }
-
-            $.ajax({
-                method: method,
-                url: url,
-                headers: {
-                    "X-API-Key": userSettings.SECRET_KEY   // 加这一行
-                },
-                // FormData不需要设置Content-Type，jQuery会自动处理
-                contentType: !isFormData ? "application/json" : false,
-                // 对于FormData需要设置processData为false，防止jQuery转换数据
-                processData: !isFormData,
-                data: isFormData ? data : JSON.stringify(data),
-                success: (response) => {
-                    success(response);
-                },
-                error: (xhr) => {
-                    try {
-                        const errorData = JSON.parse(xhr.responseText);
-                        error(`操作失败：${errorData.error || '未知错误'}`);
-                    } catch (e) {
-                        error(`解析响应失败：${e.message}`);
-                    }
-                }
-            });
-        },
-
-        // 4. 更新数据（按id）
-        updateData: function(id, updateFields, success, error) {
-            $.ajax({
-                method: "PUT",
-                url: `${CONFIG.BASE_URL}/data/${id}`,
-                headers: { "Content-Type": "application/json" ,"X-API-Key": userSettings.SECRET_KEY},
-                data: JSON.stringify(updateFields), // 只需传要更新的字段
-                success: (response) => {
-                    success(response);
-                },
-                error: (xhr) => {
-                    try {
-                        const errorData = JSON.parse(xhr.responseText);
-                        error(`更新失败：${errorData.error}`);
-                    } catch (e) {
-                        error(`网络错误：${xhr.statusText}`);
-                    }
-                }
-            });
-        },
-
-        // 5. 删除数据（按id）
-        deleteData: function(id, success, error) {
-            $.ajax({
-                method: "DELETE",
-                url: `${CONFIG.BASE_URL}/data/${id}`,
-                headers: { "Content-Type": "application/json" ,"X-API-Key": userSettings.SECRET_KEY},
-                success: (response) => {
-                    success(response.message);
-                },
-                error: (xhr) => {
-                    try {
-                        const errorData = JSON.parse(xhr.responseText);
-                        error(`删除失败：${errorData.error}`);
-                    } catch (e) {
-                        error(`网络错误：${xhr.statusText}`);
-                    }
-                }
-            });
-        }
-    };
-
-    // 上传数据到R2   uploadDataToR2(folderPath:路径 , fileName:文件名 , data:json数据)
-    //WORKER_URL为通用型，参数有文件、数据
-    //本脚本上传审核数据及打卡数据
-    //"portal/portaldata/","portal."+portaldata.id+".json"
-    //"portal/portaluseremail/","portal."+portaldata.id+".useremail.json"
-    function uploadDataToR2(folderPath,fileName,data) {
-        try {
-            console.log(`正在上传数据:${folderPath}`);
-            GM_xmlhttpRequest({
-                method: 'POST',
-                url: `${CONFIG.BASE_URL}/json/`,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Secret-Key': userSettings.SECRET_KEY
-                },
-                data: JSON.stringify({
-                    folderPath: folderPath,
-                    fileName: fileName,
-                    data: data
-                }),
-                onload: function(response) {
-                    try {
-                        const result = JSON.parse(response.responseText);
-                        if (result.success) {
-                            console.log(`数据上传成功: ${result.fullPath}`);
-                        } else {
-                            console.log(`上传失败: ${result.error || result.details}`);
-                        }
-                    } catch (e) {
-                        console.log(`解析响应失败: ${e.message}`);
-                    }
-                },
-                onerror: function(error) {
-                    console.log(`解析响应失败: ${error.message}`);
-                }
-            });
-        } catch (e) {
-            console.log(`解析响应失败: ${e.message}`);
-        }
-    }
-    // 读取指定的JSON文件
-    function readR2File(fileName) {
-        return new Promise((res, err) => {
-
-            console.log(`正在读取文件: ${fileName.split('/').pop()}`);
-
-            GM_xmlhttpRequest({
-                method: 'GET',
-                url: `${CONFIG.BASE_URL}/json/read?file=${encodeURIComponent(fileName)}`,
-                headers: {
-                    'X-Secret-Key': userSettings.SECRET_KEY
-                },
-                // 新增：打印发送的请求信息
-                onsend: function() {
-                    console.log('发送请求:', {
-                        url: this.url,
-                        headers: this.headers
-                    });
-                },
-                onload: function(response) {
-                    console.log('收到响应:', {
-                        status: response.status,
-                        responseText: response.responseText.substring(0, 200) // 只显示前200字符
-                    });
-                    try {
-                        const result = JSON.parse(response.responseText);
-                        if (result.success) {
-                            console.log(`成功读取文件: ${result.fileName.split('/').pop()}`);
-                            res(result);
-                        } else {
-                            console.log('result',result);
-                            err(result);
-                        }
-                    } catch (e) {
-                        console.log('e',e);
-                        err(e);
-                    }
-                },
-                onerror: function(error) {
-                    console.log('error',error);
-                }
-            });
-        }).catch(e => {
-            console.log('Promise', e)});
-    }
-    function listR2Files(folderPath) {
-        const listContainer = document.getElementById('fileList');
-
-        if (!folderPath) {
-            showStatus('请输入文件夹路径', true);
-            return;
-        }
-
-        //listContainer.innerHTML = '<div style="text-align: center; color: #64748b;">加载中...</div>';
-        //showStatus('正在加载文件列表...');
-
-        GM_xmlhttpRequest({
-            method: 'GET',
-            url: `${CONFIG.WORKER_URL}/list?prefix=${encodeURIComponent(folderPath)}`,
-            headers: {
-                'X-Secret-Key': userSettings.SECRET_KEY
-            },
-            onload: function(response) {
-                try {
-                    const result = JSON.parse(response.responseText);
-                    if (result.success) {
-                        if (result.fileCount === 0) {
-                            listContainer.innerHTML = '<div style="color: #64748b;">该路径下没有文件</div>';
-                            showLog('加载完成，未找到文件',false);
-                            return;
-                        }
-
-                        // 生成文件列表
-                        let html = '<table style="width: 100%; border-collapse: collapse;">';
-                        result.files.forEach(file => {
-                            const fileName = file.name.split('/').pop();
-                            html += `
-                                <tr style="border-bottom: 1px solid #f1f5f9; cursor: pointer;"
-                                    onmouseover="this.style.backgroundColor='#f8fafc'"
-                                    onmouseout="this.style.backgroundColor='transparent'">
-                                    <td style="padding: 8px 0;">
-                                        <span data-file="${file.name}" class="file-link">${fileName}</span>
-                                    </td>
-                                    <td style="text-align: right; font-size: 12px; color: #64748b;">
-                                        ${formatSize(file.size)}
-                                    </td>
-                                    <td style="text-align: right; font-size: 12px; color: #64748b; padding-left: 10px;">
-                                        ${new Date(file.lastModified).toLocaleString()}
-                                    </td>
-                                </tr>
-                            `;
-                        });
-                        html += '</table>';
-                        listContainer.innerHTML = html;
-
-                        // 绑定文件点击事件
-                        document.querySelectorAll('.file-link').forEach(link => {
-                            link.addEventListener('click', (e) => {
-                                const fileName = e.target.getAttribute('data-file');
-                                readR2File(fileName);
-                            });
-                        });
-
-                        showLog(`成功加载 ${result.fileCount} 个文件` , false);
-                    } else {
-                        listContainer.innerHTML = `<div style="color: #dc2626;">错误: ${result.error}</div>`;
-                        console.log('result',result);
-                        showLog(`加载失败: ${result.error}`, true);
-                    }
-                } catch (e) {
-                    listContainer.innerHTML = `<div style="color: #dc2626;">解析错误: ${e.message}</div>`;
-                    console.log('e',e);
-                    showLog(`解析响应失败: ${e.message}`, true);
-                }
-            },
-            onerror: function(error) {
-                listContainer.innerHTML = `<div style="color: #dc2626;">请求失败: ${error.message}</div>`;
-                console.log('error',error);
-                showLog(`连接失败: ${error.message}`, true);
-            }
-        });
-    } */
-
-    //读取任务数据，读取的数据是通过status=mission过滤的(在GAS中过滤doGet，提交或审核)，取到数据后，再确保一次进行过滤status为提交或审核
-    async function getMissionFromCloudFlare() {
-        //const cfClass = await missionGDocFromSDK.ready();
-        return;
-        // 返回 Promise 对象，包裹异步请求逻辑
-        /*
-        return new Promise((resolve, reject) => {
-            // 调用getDatasByStatus方法
-            const statusList = ["提交", "审核"]; // 状态列表数组（与方法定义匹配）
-            const res = await missionGDocFromSDK.cfClass.getDatasByStatus(
-                statusList, // 第一个参数：状态数组（与方法定义一致）
-                (res) => { // 成功回调：使用res参数（不是success变量）
-                    try {
-                        // 直接使用res，因为res已经是解析后的JSON对象
-                        let markercollection = res;
-                        // 筛选状态为'提交'或'审核'的元素
-                        let filteredMarkers = markercollection.filter(item => item.status === '提交' || item.status === '审核' );
-                        if(DIS_MISSION_LOG) console.log('Main-getCloudFlare', filteredMarkers);
-                        missionGDoc = filteredMarkers;
-                        localStorage.setItem("missionGDoc", JSON.stringify(missionGDoc));
-
-                        // 初始化 ownerstatus 字段
-                        missionGDoc.forEach(item => {
-                            item.ownerstatus = "";
-                        });
-                        //console.log("missionGDoc", missionGDoc);
-                        // 数据处理完成，触发 Promise 成功，返回处理后的数据
-                        resolve(missionGDoc);
-                    } catch (e) {
-                        console.log('读取任务错误', e);
-                        return;
-                    }
-                },
-                (err) => { // 错误回调：使用err参数
-                    console.log("读取错误", err); // 这里应该用err而不是error变量
-                    createNotify("错误", {
-                        body: "读取任务列表错误，请刷新页面，否则将无法按计划审核！",
-                        icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/warn.ico",
-                        requireInteraction: true
-                    });
-                }
-            );
-        }); */
-    }
-
+    //*********************  请求 *********************//
     // 修复XMLHttpRequest封装，仅在请求完成（readyState=4）时处理响应
     function U_XMLHttpRequest(method, url) {
         return new Promise((res, err) => {
@@ -673,6 +388,25 @@
             throw e; // 重新抛出错误，让调用方处理
         });
     }
+
+    //*********************  监听 *********************//
+    //监听http请求，不同的页面实现不同功能
+    const DISFetchLog = false ;
+
+    (function (open) {
+        XMLHttpRequest.prototype.open = function (method, url) {
+            let DISLOG = false;
+            if (DISFetchLog) {
+                console.log('XMLHTTP:url,method:',url,method);
+            }
+            //初始的时候，保存当前用户的email
+            if (url === '/api/v1/vault/profile' && method == 'GET') {
+                //新有用户获得机制，不再需要下面：
+                //this.addEventListener('load', initUser, false);
+            }
+            open.apply(this, arguments);
+        };
+    })(XMLHttpRequest.prototype.open);
 
     function injectFetchInterceptor() {
 
@@ -854,7 +588,6 @@
 
     injectFetchInterceptor();
 
-    const DISFetchLog = false ;
     const fetchModifyRules = {
 
         'POST': [
@@ -873,7 +606,7 @@
                     mywin.clearInterval(timer);
                     timer = null;
 
-                    saveReviewtoLocal(portalData, payload);
+                    saveReviewtoLocal(global.portalData, payload);
 
                     return payload;
                 }
@@ -918,14 +651,6 @@
                     if (DISFetchLog) {
                         console.log('捕捉到：/api/v1/vault/review:GET');
                     }
-
-                    scoreAlready = false;
-
-                    let seditGYM = localStorage.editGYMAuto;
-                    if (seditGYM) editGYMAuto = seditGYM;
-
-                    let sreviewPortalAuto = localStorage.reviewPortalAuto;
-                    if (sreviewPortalAuto) reviewPortalAuto = sreviewPortalAuto;
 
                     if (DISFetchLog) {
                         console.log('data:', data);
@@ -1031,161 +756,6 @@
         }
     });
 
-    const originalFetch = window.fetch;
-
-    window.fetch = async function (...args) {
-        const input = args[0];
-        const url = input instanceof Request ? input.url : input;
-        const method = (
-            args[1]?.method ||
-            (input instanceof Request ? input.method : 'GET')
-        ).toUpperCase();
-
-        Logger.log('[FETCH]', '监听：', method, url);
-
-        // 审核请求
-        if (
-            String(url).includes('/api/v1/vault/review') &&
-            method === 'GET'
-        ) {
-            Logger.log('[FETCH]', '捕捉到：', '/api/v1/vault/review:GET');
-            scoreAlready = false ;
-            let seditGYM = localStorage.editGYMAuto;
-            if(seditGYM) { editGYMAuto = seditGYM };
-            let sreviewPortalAuto = localStorage.reviewPortalAuto;
-            if(sreviewPortalAuto) {reviewPortalAuto = localStorage.reviewPortalAuto};
-            //mywin.clearInterval(ttm);
-            //ttm = null;
-            //mywin.clearInterval(timer);
-            //timer=null;
-            this.addEventListener('load', injectTimer, false);
-        }
-
-        const response = await originalFetch.apply(this, args);
-
-        try {
-            const clonedResponse = response.clone();
-            const responseText = await clonedResponse.text();
-
-                Logger.log('[FETCH]', 'time:', new Date());
-
-                Logger.log('[FETCH]', 'URL:', url);
-                Logger.log('[FETCH]', 'Method:', method);
-                Logger.log('[FETCH]', 'responseText:', responseText);
-
-                Logger.print('[FETCH]');
-
-                console.groupEnd();
-
-        } catch (e) {
-            console.log('[FETCH RESPONSE ERROR]', e);
-        }
-
-        return response;
-    };
-
-//监听http请求，不同的页面实现不同功能
-    (function (open) {
-        XMLHttpRequest.prototype.open = async function (method, url) {
-            if (DISFetchLog) {
-                if(url.includes('review') || url.includes('skip') ) {
-                    console.log('XMLHTTP:url,method:',url,method);
-                }
-            }
-            //if (DIS_NETWORK_LOG) console.log(method);
-            //提示需重新登录
-            if(url === "/api/v1/vault/loginconfig")
-            {
-                console.log(url);
-                //不好使
-                /*
-                console.log("loginNotice1",loginNotice);
-                if(!loginNotice)
-                {
-                    console.log("loginNotice2",loginNotice);
-                    loginNotice = userNotice("登录", {
-                        body: "需要登录",
-                        icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/stop.ico",
-                        requireInteraction: true});
-                }
-                console.log("loginNotice3",loginNotice);*/
-                if(!messageNotice.alertwindow){
-                    createNotify("登录", {
-                        body: "需要登录",
-                        icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/warn.ico",
-                        requireInteraction: false
-                    });
-                    messageNotice.alertShow();
-                }
-            }
-            //审核，调用injectTimer
-            //https://wayfarer.scopely.com/api/v1/vault/review
-            if (url.includes('/api/v1/vault/review') && method == 'GET') {
-                if (DISFetchLog) console.log('/api/v1/vault/review:GET');
-                scoreAlready = false ;
-                let seditGYM = localStorage.editGYMAuto;
-                if(seditGYM) { editGYMAuto = seditGYM };
-                let sreviewPortalAuto = localStorage.reviewPortalAuto;
-                if(sreviewPortalAuto) {reviewPortalAuto = localStorage.reviewPortalAuto};
-                //mywin.clearInterval(ttm);
-                //ttm = null;
-                //mywin.clearInterval(timer);
-                //timer=null;
-                this.addEventListener('load', injectTimer, false);
-            }
-            //提交审核，保存数据至本地(使用saveReviewtoLocal)，并重置timer
-            if (url === '/api/v1/vault/review' && method == 'POST') {
-                let send = this.send;
-                let _this = this;
-                this.send = function (...data) {
-                    if (DIS_NETWORK_LOG)  console.log('XMLHTTP-reviewPOST',data);
-                    //clearInterval(timer);
-                    mywin.clearInterval(timer);
-                    timer = null;
-                    //console.log("保存审po数据到本地-portaldata",portalData);
-                    //console.log("保存审po数据到本地-data",data);
-                    saveReviewtoLocal(portalData,data);
-                    //submitCountDown = null;
-                    return send.apply(_this,data);
-                    //saveReviewData(data);
-                }
-            }
-            //https://wayfarer.scopely.com/api/v1/vault/review/skip  //7e221f605682750b87a54d393063b9c5
-            //略过时，重置timer
-            if (url === '/api/v1/vault/review/skip' && method == 'POST'){
-                let send = this.send;
-                let _this = this;
-                this.send = function (...data) {
-                    //console.log("skip",data);
-                    mywin.clearInterval(timer);
-                    timer = null;
-                    //console.log("skip",portalData);
-                    saveReviewtoLocal(portalData,data);
-                    return send.apply(_this,data);
-                }
-            }
-            //初始的时候，保存当前用户的email
-            if (url === '/api/v1/vault/profile' && method == 'GET') {
-                if(!userEmail) {
-                  const restext = await getUser();
-                    console.log('restext',restext);
-                  // 处理用户信息
-                  if(restext){
-                    userEmail = restext.result.socialProfile.email;
-                    performance = restext.result.performance;
-                    document.title = userEmail;
-                  }
-                }
-                this.addEventListener('load', getUserList, false);
-            }
-            //首页，显示审po列表
-            if (url === '/api/v1/vault/home' && method == 'GET') {
-                //console.log(loginNotice);
-                //this.addEventListener('load', showReviewedHome, false);
-            }
-            open.apply(this, arguments);
-        };
-    })(XMLHttpRequest.prototype.open);
 
     //循环10次，用于等待某项加载完成
     const awaitElement = get => new Promise((resolve, reject) => {
@@ -1205,7 +775,7 @@
     /////////json.result中有portal数据，包括nearby portals，可判断重复，有问题直接发消息，并暂停自动提交
     ///////////根据经纬度、portalname判断池中、本地、外地 ， 需要暂停的po，发消息，并暂停自动提交
     function injectTimer(response) {
-        if(DIS_REVIEW_START) console.log('injectTimer start');
+
         awaitElement(() => ( (document.querySelector('[data-testid="review-new-flow"]')
                             || document.querySelector('[data-testid="review-edit-flow"]')
                             || document.querySelector('[data-testid="review-photo-flow"]') )
@@ -1216,14 +786,13 @@
                 mywin.clearInterval(timer);
                 timer = null;
 
+                let portalData = null;
                 Logger.log(DISLOG1,'injectTimer:response',response);
                 const json = JSON.parse(response);
                 if (!json) {
                     console.log("response is not json:",response);
                     return;
                 }
-                if(DIS_REVIEW_START) console.log('injectTimer:json',json);
-                portalData = json.result;
                 //console.log("injectTimer:needCaptcha",needCaptcha);
                 if (json.captcha) {
                     if(needCaptcha === "true"){
@@ -1245,6 +814,8 @@
                     console.log("injectTimer:json为空",json);
                     return;
                 }
+                portalData = json.result;
+                global.portalData = json.result;
                 if(portalData === null) {
                     console.log("injectTimer:portalData为空",portalData);
                     return;
@@ -1252,143 +823,47 @@
                 Logger.log(DISLOG1,`1️⃣开始新审核:`,portalData.title);
                 Logger.log(DISLOG1,`📋原始po数据`,portalData);
                 uploadReviewMark(portalData);  //上传数据至用户打卡
-                expireTime = portalData.expires;
                 initTimer(portalData.expires ,portalData);
             } catch (e) {
                 console.log(e);
             }
         });
     }
-
     //初始化计时器(检测到review/edit/photo的card下) 在顶部增加时间标签 ，当前用户标签，并调用updateTime设置走秒，增加提交倒计时 注入按钮：自动/手动切换
-    function initTimer( expiry , portalData1) {
+    function initTimer( expiry , portalData) {
+        let scoreAlready = false;
+        let DISLOG = false;
         let loc = "";
-        submitButtonClicked = false;
-        tryNumber = 10;
+        let submitButtonClicked = false;
         awaitElement(() => (
             document.querySelector('[aria-labelledby="review-page-title"]') &&
             document.getElementById("id-myheader-timercdowndata")
         )).then(async ref => {
-            loc = await getLocation(portalData1);
+            loc = await getLocation(portalData);
             //3秒后，上传原始po数据至cloudflare，仅上传：池中及本地
             setTimeout(function(){
-                uploadPortalData(portalData1,loc);
+                uploadPortalData(portalData,loc);
             },3000);
+        console.log('initTimeElement begin');
 
-            //压缩标题栏高度
-            let mainheader = document.querySelector("main")?.querySelector("header");
-            if (mainheader) {
-                mainheader.style.paddingTop = "10px";
-                mainheader.style.paddingBottom = "10px";
-            }
-            let container = document.querySelector("#id-myheader-dvall");
-            //判断是否重复的小标题，改为显示定位 (hph2:池中/hpp:地址)
-            //PHOTO/EDIT显示特殊
-            if( portalData1.type === "PHOTO" || portalData1.type === "EDIT") {
-                let photoaddress = document.querySelector('#review-page-title')?.nextSibling;
-                if(photoaddress) updateAddress(null, photoaddress, 3, 200, portalData1);
-            }
-            if(portalData1.type === "NEW") {
-                const hploc = document.querySelector('[data-testid="review-new-nomination-photo-slot"]');
-                const hploc1 = hploc?.querySelector("h4");
-                const hpp = hploc1?.nextSibling;
-                if(hploc1) {
-                    switch(loc){
-                        case "池中":
-                            hploc1.style="justify-content: flex-start;color:red";break;
-                        case "本地":
-                            hploc1.style="justify-content: flex-start;color:blue";break;
-                        case "外地":
-                            hploc1.style="justify-content: flex-start;color:black";break;
-                        default :
-                            hploc1.style="justify-content: flex-start;";
-                    }
-                    hploc1.textContent = loc +"："+portalData1.lat+","+portalData1.lng;
-                }
-                if(hpp) {
-                    hpp.remove();
-                }
-                const hpadd= document.querySelector('[data-testid="review-new-supporting-info-slot"]');
-                const hpadd1 = hpadd?.querySelector("h4");
-                const hppadd = hpadd1?.nextSibling;
-                if(hpadd1) {
-                    hpadd1.textContent = updateAddress(hploc, hpadd1);
-                }
-                if(hppadd) {
-                    hppadd.remove();
-                }
-            }
-            //只有新po才会有，将标题和描述放到图片和辅助图片的后面，并将标题的描述的文字，拷贝替换 “审查”
-            if(portalData.type === 'NEW') {
-                const dd = document.querySelector('[data-testid="review-new-title-and-description-slot"]');
-                const dd1 = document.querySelector('[data-testid="review-new-nomination-photo-slot"]');
-                const dd2 = document.querySelector('[data-testid="review-new-supporting-info-slot"]');
-                const dup = document.querySelector('[data-testid="review-new-check-duplicates-slot"]');
-                if (dd && dd1 && dd2) {
-                    dd2.after(dd);
-                }
-                const title = dd?.querySelector('a span')?.childNodes[0].textContent.trim();
-                const description = dd?.querySelector('p')?.textContent.trim();
-                if(DIS_REVIEW_START) console.log(title);
-                if(DIS_REVIEW_START) console.log(description);
-                const column = document.querySelector('[data-testid="review-new-nomination-section"]');
-                if (title && description && column) {
-                    column.querySelector('h2').textContent = title;
-                    column.querySelector('p').textContent = description;
-                    const parent = column.querySelector('h2').parentNode;
+            await initTimeElement(portalData, loc);
 
-                    parent.classList.remove('flex-col');
-                    parent.classList.add('flex-row', 'items-center');
-                }
-                /* 下面代码用于将名称与地图交换位置，会导致名称不可见
-                const a = document.querySelector(
-                    '[data-testid="review-new-title-and-description-slot"]'
-                );
-                const b = document.querySelector(
-                    '[data-testid="review-new-check-duplicates-slot"]'
-                );
-
-                if (a && b) {
-                    const placeholderA = document.createComment('A');
-                    const placeholderB = document.createComment('B');
-
-                    a.before(placeholderA);
-                    b.before(placeholderB);
-
-                    placeholderA.replaceWith(b);
-                    placeholderB.replaceWith(a);
-                } */
-            }
-
-            //兼容Wayfarer Review Timer
-            /*
-            let pnode = document.querySelector("div[class='wayfarerrtmr']");
-            //console.log(pnode);
-            if(pnode) {
-                //console.log(pnode.parentNode);
-                pnode.parentNode.after(container);
-            } else {
-                //console.log(container);
-                container.parentNode.after(container);
-            } */
             //初始化倒计时->submitCountDown：审核大于25秒直接设置为10秒，否则取postPeriod[0],postPeriod[1]间的随机数
             let submitCountDown = null;
-            if(Math.ceil((new Date().getTime() - expiry + reviewTime*60000) / 1000)>postPeriod[1]){
+            if(Math.ceil((new Date().getTime() - expiry + config.review.reviewTime * 60000) / 1000) > config.review.postPeriod[1]){
                 submitCountDown = 10;
             } else {
-                submitCountDown = (postPeriod[0] + ((postPeriod[1] - postPeriod[0]) * Math.random() ) );
+                submitCountDown = (config.review.postPeriod[0] + ((config.review.postPeriod[1] - config.review.postPeriod[0]) * Math.random() ) );
             }
-            if(DIS_REVIEW_START) console.log('initTime:submitCountDown',submitCountDown);
+            if(DISLOG) console.log('initTime:submitCountDown',submitCountDown);
             //取当前倒计时元素->countdown
             let countdown = document.getElementById("id-myheader-timercdowndata");
-            if(DIS_REVIEW_START) console.log('initTime:countdown',countdown);
+            if(DISLOG) console.log('initTime:countdown',countdown);
             if(countdown) {
                 countdown.textContent = Math.ceil(submitCountDown);
-                if(DIS_REVIEW_START) console.log('initTime:setcountdown',countdown);
+                if(DISLOG) console.log('initTime:setcountdown',countdown);
             } else return;
 
-            //if(ttm==null) {
-            //console.log("ttm:",ttm);
             let dvautolabel = document.getElementById("id-myheader-autolabel");
             //ttm计时器，用于改窗口标题为审核中
             ttm = mywin.setInterval(() => {
@@ -1417,284 +892,301 @@
                 document.title = doctitle;
             },1000);
             //}
-            let iexp = false ;
-            scoreAlready = false;
-            //提交在这里
-            if(timer == null) { timer = mywin.setInterval(() => {
-                //超时了
-                {
-                    let expModal = document.querySelector('[aria-labelledby="review-expired-title"]');
-                    let expButton = document.querySelector('[role="dialog"][aria-labelledby="review-expired-title"] button:nth-of-type(2)');
-                    if (expButton & !iexp) {
-                        iexp = true;
-                        Logger.log(DISLOG2, "超时了：", `${portalData1.title},${portalData1.id}`);
-                        //保存到本地超时部分
-                        let reviewExpList = [];
-                        try {
-                            const reviewExpData = localStorage.getItem('reviewExpList');
-                            if (reviewExpData) {
-                                reviewExpList = JSON.parse(reviewExpData);
-                                if (!Array.isArray(reviewExpList)) {
-                                    console.warn(`reviewExpList 数据格式错误，已重置为空数组`);
-                                    reviewExpList = [];
-                                }
-                            }
-                        } catch (error) {
-                            console.error(`解析${reviewExpList}数据失败：`, error);
-                            reviewExpList = [];
-                        }
-                        let reExpData = {email:userEmail,id:portalData1.id,title:portalData1.title,lat:portalData1.lat,lng:portalData1.lng,dateTime:new Date(),review:'超时'};
-                        reviewExpList.push(reExpData);
-                        localStorage.setItem('reviewExpList',JSON.stringify(reviewExpList));
-                        //点击下一个按钮
-                        setTimeout(function(){
-                            Logger.log(DISLOG2, "提交按钮", "超时，点击下一个");
-                            expButton.click();
-                        },500);
-                        return;
+            //初始化一个打分
+            if (!scoreAlready){
+                let titlescore = document.querySelector('#review-page-title');
+                //加titlescore.textContent判断是因为follow网络审核，改这个值太快，导致打分不准
+                if(titlescore && (document.querySelector('#review-page-title').textContent.indexOf("審查") >=0 ||
+                                  document.querySelector('#review-page-title').textContent.indexOf("审查") >=0) ){
+                    let score = commitScore(portalData,loc);
+                    if(portalData.type === "NEW") {
+                        score1 = score.replace(/[YND]/g, char => ({
+                            Y: "是",
+                            N: "否",
+                            D: "懵"
+                        })[char]);
+                        titlescore.textContent = score1;
+                        Logger.log(DISLOG1,'打分:',`${score},${score1}`);
                     }
                 }
+                scoreAlready = true;
+            }
+            let iexp = false ;
+            if(timer) {
+                return;
+            }
+            timer = mywin.setInterval(() => {
+                //超时了
+                let expButton = document.querySelector('[role="dialog"][aria-labelledby="review-expired-title"] button:nth-of-type(2)');
+                if (expButton & !iexp) {
+                    iexp = true;
+                    timerReviewExpired(portalData);
+                    return;
+                }
 
+                //有时候倒计时出现一个 + 号
                 if(countdown.textContent.indexOf("+") > 0){
                     const ss = countdown.textContent;
                     const iright = parseInt(ss.substring(ss.indexOf("+")+1,ss.length));
                     submitCountDown += iright;
                 }
+
                 countdown.textContent = Math.ceil(submitCountDown);
                 //不重新取一下，切换页面后不更新，非常神奇
                 let sss = document.getElementById("id-myheader-timercdowndata");
-                //if(DIS_REVIEW_START) console.log('initTime:sss',sss,submitCountDown);
+                //if(DISLOG) console.log('initTime:sss',sss,submitCountDown);
                 if(sss) {
                     sss.textContent = Math.ceil(submitCountDown);
                 }
                 let ltd = document.getElementById("id-myheader-timertimelabel2");
                 if(ltd) updateTime(ltd, expiry);
-                //updateTime(ltimerlabel2, expiry);
-                //console.log(submitCountDown);
-                //let ss1=document.getElementById('appropriate-card');
-                //提交在这里
-                if (document.querySelector('[data-testid="review-new-flow"]') || document.querySelector('[data-testid="review-edit-flow"]') || document.querySelector('[data-testid="review-photo-flow"]'))
-                {
-                    //console.log('scoreAlready',scoreAlready);
-                    if (!scoreAlready){
-                        setTimeout(function(){
-                            //console.log('showReviewedReview-run');
-                            //需要改的函数
-                            //showReviewedReview();
-                        },2000);
-                        let titlescore = document.querySelector('#review-page-title');
-                        //加titlescore.textContent判断是因为follow网络审核，改这个值太快，导致打分不准
-                        if(titlescore && (document.querySelector('#review-page-title').textContent.indexOf("審查") >=0 ||
-                                          document.querySelector('#review-page-title').textContent.indexOf("审查") >=0) ){
-                            let score = commitScore(portalData1,loc);
-                            if(portalData1.type === "NEW") {
-                                score1 = score.replace(/[YND]/g, char => ({
-                                    Y: "是",
-                                    N: "否",
-                                    D: "懵"
-                                })[char]);
-                                titlescore.textContent = score1;
-                                Logger.log(DISLOG1,'打分:',`${score},${score1}`);
-                            }
-                        }
-                        scoreAlready = true;
-                    }
-                    Logger.print("审核数据");
-                    //console.log(countdown);
-                    //console.log(submitCountDown);
-                    let tmpautoReview = localStorage.autoReview; let ilimit = reviewTime * 60 +60 ;
-                    if(tmpautoReview) {
-                        if(tmpautoReview == "true") {
-                            ilimit = postTimeoutLimit;
-                        }
-                    }
-                    if(Math.ceil((expiry - new Date().getTime()) / 1000) < ilimit +10 & Math.ceil((expiry - new Date().getTime()) / 1000) >= ilimit +9) {
-                        createNotify("注意", {
-                            body: "将到截止时间，10秒后强制提交!",
-                            icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/warn.ico",
-                            requireInteraction: false
-                        });
-                    }
-                    //console.log(Math.ceil((expiry - new Date().getTime())) < ilimit);
-                    //console.log("autoReview",autoReview);
-                    //提交在这里
-                    const DISSUBLOG = false;
-                    if(( autoReview === "true") || ( autoReview === "false" & ( (Math.ceil((expiry - new Date().getTime()) / 1000)) < ilimit)) )
-                    {
-                        //console.log(( (Math.ceil((expiry - new Date().getTime()) / 1000)) < ilimit) );
-                        //console.log(Math.ceil((expiry - new Date().getTime()) / 1000));
-                        //console.log(ilimit);
-                        //console.log(false || false);
-                        //提交
-                        if(submitCountDown <= 0){  //倒计时0，提交
-                            //如果秒数负数太多，且提交按钮不可用，则reload
-                            if(submitCountDown <= -60){
-                            }
-                            if(portalData){
-                                setTimeout(function(){
-                                    clearInterval(ttm);
-                                    mywin.clearInterval(ttm);
-                                    ttm=null;
-                                },10);
-                                //略过po
-                                //错误po 忽略
-                                if(errPortal.indexOf(portalData.id)>=0){
-                                    let perr = document.querySelector('[data-testid="header-review-actions"]').querySelector('.border-wf-border-control');
-                                    if(perr) {
-                                        //                                            if(perr.textContent=" 略過 "){
-                                        Logger.log(DISLOG2, "提交按钮", "错误，重试按钮");
-                                        createNotify("错误po", {
-                                            body: "忽略："+portalData.title,
-                                            icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/stop.ico",
-                                            requireInteraction: false
-                                        });
-                                        perr.click();
-                                        //                                            }
-                                    }
-                                } else
-                                    //提交
-                                {
-                                    let isub = false;
-                                    //新版提交：适当、安全、准确、唯一，都是一个查询方式，区别是准确中有checkbox，未选择时提交按钮为disabled
-                                    //disabled按钮查询方法（无disabled）： querySelector('button.bg-wf-action-primary:not(:disabled)')
-                                    //document.querySelector("div[role='dialog']")
-                                    //button[aria-label="否"] 表示打分项有选：否
-                                    let btnreject = document.querySelectorAll(
-                                        '#appropriate-card button[aria-label="否"][aria-pressed="true"], #safe-card button[aria-label="否"][aria-pressed="true"], #accurate-and-high-quality-card button[aria-label="否"][aria-pressed="true"], #permanent-location-card button[aria-label="否"][aria-pressed="true"]'
-                                    );
-                                    if(btnreject) {
-                                        let btnrejectsubsubmit = [...document.querySelectorAll("div[role='dialog'] button.bg-wf-action-primary:not(:disabled)")]
-                                                        .find(btn => !btn.closest("#check-duplicates-card"));
-                                        if(btnrejectsubsubmit) {
-                                            Logger.log(DISLOG2, "提交按钮", "适当拒按钮被点击");
-                                            btnrejectsubsubmit.click();
-                                        }
-                                    } else { //打分项没有选否，那么可能是点击了：检举； 后续可能还有其它情况，改版后再随之更改
-                                        let btns = document.querySelector("#report-abuse-form")
-                                        ?.parentNode.nextElementSibling
-                                        ?.querySelectorAll("button");
 
-                                        if (btns?.[1] && !btns[1].disabled) {
-                                            Logger.log(DISLOG2, "提交按钮", "检举按钮被点击");
-                                            btns[1].click();
-                                        }
-                                    }
+                Logger.print("审核数据");
 
-                                    //旧版提交要分开
-                                    /*
-                                    //适当拒
-                                    let rej1 = document.querySelector("div[role='dialog']");
-                                    //console.log("rej1",rej1);
-                                    if(rej1) {//wf-button wf-split-button__main wf-button--primary
-                                        let rejbutton = rej1.querySelector('button.bg-wf-action-primary');
-                                        if (rejbutton) {
-                                            console.log("timer submit","适当性拒！");
-                                            isub = true;
-                                            rejbutton.click();
-                                        }
-                                    }
-                                    //安全拒
-                                    let rej2 = document.querySelector("[aria-labelledby='_r_8_']");
-                                    //console.log("rej2",rej2);
-                                    if(rej2) {
-                                        let rejbutton = rej2.querySelector('button[class="wf-button wf-split-button__main wf-button--primary"]');
-                                        if (rejbutton) {
-                                            console.log("timer submit","安全拒！");
-                                            isub = true;
-                                            rejbutton.click();
-                                        }
-                                    }
-                                    //准确拒
-                                    let rej3 = document.querySelector("[aria-labelledby='_r_6_']");
-                                    if(rej3) {
-                                        let rejbutton = rej3.querySelector('button.bg-wf-action-primary');
-                                        if (rejbutton) {
-                                            console.log("timer","准确拒！");
-                                            isub = true;
-                                            rejbutton.click();
-                                        }
-                                    }
-                                    //永久拒
-                                    let rej4 = document.querySelector("[aria-labelledby='_r_9_']");
-                                    if(rej4) {
-                                        let rejbutton = rej4.querySelector('button[class="wf-button wf-split-button__main wf-button--primary"]');
-                                        if (rejbutton) {
-                                            console.log("timer","永久拒！");
-                                            isub = true;
-                                            rejbutton.click();
-                                        }
-                                    } */
-                                    //重复
-                                    setTimeout(function(){
-                                        if(!isub){
-                                            //检举
-                                            /*
-                                            let sabusebtn = document.querySelector("app-report-modal") || document.querySelector("app-review-rejection-abuse-modal");
-                                            if (sabusebtn) {
-                                                let p1 = sabusebtn.querySelector('button[class="wf-button wf-button--primary"]');
-                                                if(p1) {
-                                                    if(!submitButtonClicked){
-                                                        //console.log(submitButtonClicked);
-                                                        isub = true;
-                                                        submitButtonClicked = true;
-                                                        console.log("timer","abuse submit!");
-                                                        submitCountDown=null;
-                                                        p1.click();
-                                                    }
-                                                }
-                                            } else {*/
-                                            let supcommit = document.querySelector("[aria-labelledby='confirm-duplicate-title']");
-                                            let supcommitbtn = null;
-                                            //重复
-                                            if(supcommit){
-                                                //console.log(supcommit);
-                                                supcommitbtn = supcommit.document.querySelector("[aria-labelledby='confirm-duplicate-title']").querySelector(".bg-wf-action-primary");
-                                                if(supcommitbtn) {
-                                                    isub = true;
-                                                    Logger.log(DISLOG2, "提交按钮", "重复按钮被点击");
-                                                    supcommitbtn.click();
-                                                }
-                                            } else {
-                                                let p1 = document.querySelector('[data-testid="header-review-actions"]')?.querySelector('.bg-wf-action-primary');
-                                                if (p1 && !p1.hasAttribute('disabled')){
-                                                    if(!submitButtonClicked){
-                                                        //console.log(submitButtonClicked);
-                                                        submitButtonClicked = true;
-                                                        Logger.log(DISLOG2,`提交：${portalData.id},${portalData.title}`);
-                                                        submitCountDown=null;
-                                                        //提交
-                                                        p1.click();
-                                                        Logger.log(DISLOG2,`提交按钮被点击`);
-                                                    }
-                                                }
-                                            }
-                                            //}
-                                        }},200);
-                                }
-                            }
-                            scoreAlready = false;
-                        }
-                        if(autoReview === "true") {
-                            submitCountDown--;
-                            //console.log("switch",autoReview);
-                            if(dvautolabel) dvautolabel.textContent = '自动';
-                        }
-                    } else
-                    {
-                        if(dvautolabel) dvautolabel.textContent = '手动';
+                let tmpautoReview = localStorage.autoReview;
+                let ilimit = config.review.reviewTime * 60 +60 ;
+                if(tmpautoReview) {
+                    if(tmpautoReview === "true") {
+                        ilimit = config.review.postTimeoutLimit;
                     }
                 }
-            }, 1000);} else {
-                //updateTime(ltimerlabel2, expiry);
-            }
+                //剩余60秒时，给提示将强制提交
+                if(Math.ceil((expiry - new Date().getTime()) / 1000) < ilimit +10 & Math.ceil((expiry - new Date().getTime()) / 1000) >= ilimit +9) {
+                    createNotify("注意", {
+                        body: "将到截止时间，10秒后强制提交!",
+                        icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/warn.ico",
+                        requireInteraction: false
+                    });
+                }
+
+                //提交在这里
+                const DISSUBLOG = false;
+                if( autoReview === "true" )
+                {
+                    //提交 : 倒计时0 或者剩余时间在60秒内，提交
+                    if(submitCountDown <= 0 || ( (Math.ceil((expiry - new Date().getTime()) / 1000)) < ilimit ) ) {
+                        //如果秒数负数太多，且提交按钮不可用，则reload
+                        if(submitCountDown <= -60){
+                        }
+                        //如果portalData不存在：这种情况应该不可能
+                        if(!portalData) {
+                            return;
+                        }
+                        setTimeout(function(){
+                            clearInterval(ttm);
+                            mywin.clearInterval(ttm);
+                            ttm=null;
+                        },10);
+
+                        //错误po 忽略
+                        if(errPortal.indexOf(portalData.id)>=0){
+                            timerError(portalData);
+                        } else
+                            //提交
+                        {
+                            let btnreject = document.querySelectorAll(
+                                '#appropriate-card button[aria-label="否"][aria-pressed="true"], #safe-card button[aria-label="否"][aria-pressed="true"], #accurate-and-high-quality-card button[aria-label="否"][aria-pressed="true"], #permanent-location-card button[aria-label="否"][aria-pressed="true"]'
+                            );
+                            if(btnreject.length > 0) {
+                                let btnrejectsubsubmit = [...document.querySelectorAll("div[role='dialog'] button.bg-wf-action-primary:not(:disabled)")]
+                                .find(btn => !btn.closest("#check-duplicates-card"));
+                                if(btnrejectsubsubmit) {
+                                    Logger.log(DISLOG2, "提交按钮", "适当拒按钮被点击");
+                                    btnrejectsubsubmit.click();
+                                }
+                            } else { //打分项没有选否，那么可能是点击了：检举； 后续可能还有其它情况，改版后再随之更改
+                                let btns = document.querySelector("#report-abuse-form")
+                                ?.parentNode.nextElementSibling
+                                ?.querySelectorAll("button");
+
+                                if (btns?.[1] && !btns[1].disabled) {
+                                    Logger.log(DISLOG2, "提交按钮", "检举按钮被点击");
+                                    btns[1].click();
+                                }
+                            }
+
+                            //重复
+                            let isub = false;
+                            setTimeout(function(){
+                                if(!isub){
+                                    //重复按钮
+                                    let supcommit = document.querySelector("[aria-labelledby='confirm-duplicate-title']");
+                                    let supcommitbtn = null;
+                                    if(supcommit){
+                                        //重复
+                                        //console.log(supcommit);
+                                        supcommitbtn = supcommit.querySelector(".bg-wf-action-primary");
+                                        if(supcommitbtn) {
+                                            isub = true;
+                                            Logger.log(DISLOG2, "提交按钮", "重复按钮被点击");
+                                            supcommitbtn.click();
+                                        }
+                                    } else {
+                                        //正常提交
+                                        let p1 = document.querySelector('[data-testid="header-review-actions"]')?.querySelector('.bg-wf-action-primary');
+                                        if (p1 && !p1.hasAttribute('disabled')){
+                                            if(!submitButtonClicked){
+                                                //console.log(submitButtonClicked);
+                                                submitButtonClicked = true;
+                                                Logger.log(DISLOG2,`提交：${portalData.id},${portalData.title}`);
+                                                submitCountDown=null;
+                                                //提交
+                                                p1.click();
+                                                Logger.log(DISLOG2,`提交按钮被点击`);
+                                            }
+                                        }
+                                    }
+                                    //}
+                                }},200);
+                        }
+                    }
+                    //时间未到，不提交，修改submitCountDown减1
+                    if(autoReview === "true") {
+                        submitCountDown--;
+                        if(dvautolabel) dvautolabel.textContent = '自动';
+                    }
+                } else
+                {
+                    if(dvautolabel) dvautolabel.textContent = '手动';
+                }
+
+            }, 1000);
         });
     }
+    //开始审核：修改显示要素
+    function initTimeElement(portalData, loc) {
+        let DISLOG = false;
+        console.log('initTimeElement');
+        //压缩标题栏高度
+        let mainheader = document.querySelector("main")?.querySelector("header");
+        if (mainheader) {
+            mainheader.style.paddingTop = "10px";
+            mainheader.style.paddingBottom = "10px";
+        }
+        let container = document.querySelector("#id-myheader-dvall");
+        //判断是否重复的小标题，改为显示定位 (hph2:池中/hpp:地址)
+        //PHOTO/EDIT显示特殊
+        if( portalData.type === "PHOTO" || portalData.type === "EDIT") {
+            let photoaddress = document.querySelector('#review-page-title')?.nextSibling;
+            if(photoaddress) updateAddress(null, photoaddress, portalData, 3, 200);
+        }
+        if(portalData.type === "NEW") {
+            const hploc = document.querySelector('[data-testid="review-new-nomination-photo-slot"]');
+            const hploc1 = hploc?.querySelector("h4");
+            const hpp = hploc1?.nextSibling;
+            if(hploc1) {
+                switch(loc){
+                    case "池中":
+                        hploc1.style="justify-content: flex-start;color:red";break;
+                    case "本地":
+                        hploc1.style="justify-content: flex-start;color:blue";break;
+                    case "外地":
+                        hploc1.style="justify-content: flex-start;color:black";break;
+                    default :
+                        hploc1.style="justify-content: flex-start;";
+                }
+                hploc1.textContent = loc +"："+portalData.lat+","+portalData.lng;
+            }
+            if(hpp) {
+                hpp.remove();
+            }
+            const hpadd= document.querySelector('[data-testid="review-new-supporting-info-slot"]');
+            const hpadd1 = hpadd?.querySelector("h4");
+            const hppadd = hpadd1?.nextSibling;
+            if(hpadd1) {
+                hpadd1.textContent = updateAddress(hploc, hpadd1, portalData);
+            }
+            if(hppadd) {
+                hppadd.remove();
+            }
+        }
+        //只有新po才会有，将标题和描述放到图片和辅助图片的后面，并将标题的描述的文字，拷贝替换 “审查”
+        if(portalData.type === 'NEW') {
+            const dd = document.querySelector('[data-testid="review-new-title-and-description-slot"]');
+            const dd1 = document.querySelector('[data-testid="review-new-nomination-photo-slot"]');
+            const dd2 = document.querySelector('[data-testid="review-new-supporting-info-slot"]');
+            const dup = document.querySelector('[data-testid="review-new-check-duplicates-slot"]');
+            if (dd && dd1 && dd2) {
+                dd2.after(dd);
+            }
+            const title = dd?.querySelector('a span')?.childNodes[0].textContent.trim();
+            const description = dd?.querySelector('p')?.textContent.trim();
+            if(DISLOG) console.log(title);
+            if(DISLOG) console.log(description);
+            const column = document.querySelector('[data-testid="review-new-nomination-section"]');
+            if (title && description && column) {
+                column.querySelector('h2').textContent = title;
+                column.querySelector('p').textContent = description;
+                const parent = column.querySelector('h2').parentNode;
 
+                parent.classList.remove('flex-col');
+                parent.classList.add('flex-row', 'items-center');
+            }
+            /* 下面代码用于将名称与地图交换位置，会导致名称不可见
+                const a = document.querySelector(
+                    '[data-testid="review-new-title-and-description-slot"]'
+                );
+                const b = document.querySelector(
+                    '[data-testid="review-new-check-duplicates-slot"]'
+                );
+
+                if (a && b) {
+                    const placeholderA = document.createComment('A');
+                    const placeholderB = document.createComment('B');
+
+                    a.before(placeholderA);
+                    b.before(placeholderB);
+
+                    placeholderA.replaceWith(b);
+                    placeholderB.replaceWith(a);
+                } */
+        }
+    }
+    //超时处理
+    function timerReviewExpired(portalData) {
+        Logger.log(DISLOG2, "超时了：", `${portalData.title},${portalData.id}`);
+        //保存到本地超时部分
+        let reviewExpList = [];
+        try {
+            const reviewExpData = localStorage.getItem('reviewExpList');
+            if (reviewExpData) {
+                reviewExpList = JSON.parse(reviewExpData);
+                if (!Array.isArray(reviewExpList)) {
+                    console.warn(`reviewExpList 数据格式错误，已重置为空数组`);
+                    reviewExpList = [];
+                }
+            }
+        } catch (error) {
+            console.error(`解析${reviewExpList}数据失败：`, error);
+            reviewExpList = [];
+        }
+        let reExpData = {email:userEmail,id:portalData.id,title:portalData.title,lat:portalData.lat,lng:portalData.lng,dateTime:new Date(),review:'超时'};
+        reviewExpList.push(reExpData);
+        localStorage.setItem('reviewExpList',JSON.stringify(reviewExpList));
+        //点击下一个按钮
+        setTimeout(function(){
+            Logger.log(DISLOG2, "提交按钮", "超时，点击下一个");
+            expButton.click();
+        },500);
+    }
+    //错误处理
+    function timerError(portalData) {
+        let perr = document.querySelector('[data-testid="header-review-actions"]').querySelector('.border-wf-border-control');
+        if(perr) {
+            Logger.log(DISLOG2, "提交按钮", "错误，重试按钮");
+            createNotify("错误po", {
+                body: "忽略："+portalData.title,
+                icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/stop.ico",
+                requireInteraction: false
+            });
+            perr.click();
+        }
+    }
     //更新计时器
     function updateTime(counter, expiry) {
         //1分钟的时间戳值:60000 20分钟是1200000
         let diff = Math.ceil((expiry - new Date().getTime()) / 1000);
-        let timegoing = Math.ceil((new Date().getTime() - expiry + reviewTime*60000) / 1000);
+        let timegoing = Math.ceil((new Date().getTime() - expiry + config.review.reviewTime * 60000) / 1000);
         //    console.log(timegoing);
         let minutes = Math.floor(timegoing / 60);
         let seconds = Math.abs(timegoing % 60);
@@ -1711,11 +1203,11 @@
     // divaddr: 用于显示地址的DOM元素
     // maxAttempts: 最大尝试次数（默认5次）
     // interval: 每次尝试的间隔时间（毫秒，默认1000ms）
-    function updateAddress(addrElement, divaddr, maxAttempts = 10, interval = 500, portalData1 = null) {
+    function updateAddress(addrElement, divaddr, portalData, maxAttempts = 10, interval = 500) {
         // 递归获取地址的内部函数
         const DISADDRESSLOG = false;
         const priCityName = getPriCityName(portalData.lng,portalData.lat);
-        if(portalData1 && (portalData1.type === 'EDIT' || portalData1.type === 'PHOTO') ) {
+        if(portalData && (portalData.type === 'EDIT' || portalData.type === 'PHOTO') ) {
             divaddr.textContent = `地址:${(priCityName)}`;
             return;
         }
@@ -1756,6 +1248,12 @@
         fetchAddress(maxAttempts);
     }
 
+    saveNextAutoSetting = function(){
+        let cbx = document.querySelector("input[id='idnextauto']");
+        //      console.log(cbx.checked);
+        bNextAuto = cbx.checked;
+        localStorage.setItem("bnextauto",cbx.checked);
+    }
     saveUserNameList = function (){
         let cbsuser = document.querySelectorAll("input[class='cbxusername']");
         let usernamelist="";
@@ -1770,6 +1268,8 @@
         }
     }
     function getUserList(){
+        //显示当前用户涉及的多个名称，选择下一个是否为自动。
+        //此函数已经不再重要
         awaitElement(() => document.querySelector("div[class='wf-page-header']"))
             .then((ref) => {
             try {
@@ -1848,13 +1348,6 @@
             }
         });
     }
-
-    saveNextAutoSetting = function(){
-        let cbx = document.querySelector("input[id='idnextauto']");
-        //      console.log(cbx.checked);
-        bNextAuto = cbx.checked;
-        localStorage.setItem("bnextauto",cbx.checked);
-    }
     saveCaptchaSetting = function() {
         let cbx = document.querySelector("input[id='idcaptcha']");
         //      console.log(cbx.checked);
@@ -1864,41 +1357,13 @@
     startstopAuto = function() {
         if(autoReview == "true")
         {
-            autoReview ="false";
+            autoReview = "false";
         } else
         {
-            autoReview ="true";
+            autoReview = "true";
         }
         localStorage.setItem("autoReview", autoReview );
         //console.log("switch auto",autoReview);
-    }
-
-    // 简化getUser，只负责获取和解析原始数据
-    function getUser() {
-        return U_XMLHttpRequest("GET", "https://wayfarer.scopely.com/api/v1/vault/properties")
-            .then(res => {
-            if (DIS_USER_LOG) console.log("getUser 响应内容：", res);
-            if (!res) {
-                throw new Error("响应内容为空");
-            }
-
-            const restext = JSON.parse(res);
-            if (DIS_USER_LOG)  console.log("getUser 解析结果：", restext);
-
-            // 仅验证响应结构，不处理数据
-            if (!restext.result?.socialProfile) {
-                throw new Error("响应结构不包含socialProfile");
-            }
-            let dvuser = document.querySelector('#id-myheader-username');
-            if (dvuser) dvuser.textContent = restext.result?.socialProfile.email;
-
-            // 返回完整解析结果，让外部处理
-            return restext;
-        })
-            .catch(e => {
-            console.log("getUser 处理失败：", e.message);
-            throw e;
-        });
     }
 
     //上传原始po数据至cloudflare (仅上传：池中及本地)
@@ -1908,7 +1373,7 @@
             return;
         }
         try{
-            const res = await missionGDocFromSDK.readR2File("portal/portaldata/portal."+portaldata.id + ".json")
+            const res = await missionFromSDK.readR2File("portal/portaldata/portal."+portaldata.id + ".json")
             .then(res=>{
                 if(!res) {
                     console.log("未找到原始portal数据uploadPortalData，准备上传","portal/portaldata/","portal."+portaldata.id+".json");
@@ -1925,7 +1390,11 @@
 
     //上传用户审po打卡至cloudflare，第一次审到还要更新任务为已审/并加个id
     async function uploadReviewMark(portaldata){
-        //console.log("uploadReviewMark loaded");
+        let DISLOG = false;
+        await ready.userReady;
+        let userEmail = global.user.userEmail;
+        let performance = global.user.performance;
+        let mission = global.mission;
         async function saveNewUserMark()
         {
             //保存任务id :
@@ -1935,7 +1404,7 @@
             + '"datetime":"'+formatDate(new Date(),"yyyy-MM-dd HH:mm:ss")+'",'
             +'"performance":"' + performance +'"'
             + "}]";
-            const res = await missionGDocFromSDK.uploadDataToR2("portal/portaluseremail/","portal."+portaldata.id+".useremail.json",JSON.parse(susermark));
+            const res = await missionFromSDK.uploadDataToR2("portal/portaluseremail/","portal."+portaldata.id+".useremail.json",JSON.parse(susermark));
             setTimeout(function(){
                 //uploadFile("PUT","portal/portaluseremail/portal."+portaldata.id+".useremail.json",susermark);
             },1000);
@@ -1959,7 +1428,7 @@
                         newUserMark: newUserMark
                     })
                 });*/
-                missionGDocFromSDK.updateReviewMark(portaldata.id, newUserMark)
+                missionFromSDK.updateReviewMark(portaldata.id, newUserMark)
                     .then( (res) => {
                     console.log("新打卡", res);
                 }, (err) => {
@@ -1971,13 +1440,13 @@
             }
 }
  //console.log("uploadReviewMark:portaldata",portaldata);
-        //console.log("uploadReviewMark:missionGDoc",missionGDoc);
-        if(!missionGDoc){
-            //console.log("uploadReviewMark:missionGDoc not found",missionGDoc);
+        //console.log("uploadReviewMark:mission",mission);
+        if(!mission){
+            //console.log("uploadReviewMark:mission not found",mission);
             return;
         }
         let pname = null; let preview=null;
-        for (const item of missionGDoc) {
+        for (const item of mission) {
             let isFirstReview = false ;
             //显示一个log是否有人审过，没有真正的作用
             //console.log("判断是否有人审过");
@@ -2000,13 +1469,13 @@
                     }
                 } else
                 {
-                    if(DIS_REVIEWMARK_LOG) console.log("item.title,portaldata.title",item.title,portaldata.title);
+                    if(DISLOG) console.log("item.title,portaldata.title",item.title,portaldata.title);
                 }
             }
             try{
                 if (item.title === portaldata.title) {
                     if(Math.abs(item.lat-portaldata.lat)<=ilatdis & Math.abs(item.lng-portaldata.lng)<=ilngdis) {
-                        if(DIS_REVIEWMARK_LOG) console.log("任务po确认");
+                        if(DISLOG) console.log("任务po确认");
                         pname = portaldata.title;preview=item.status;
                     } else
                     {
@@ -2025,7 +1494,7 @@
                             item.supportingImageUrls = portaldata.supportingImageUrls;
                         }
                         let updateField={portalID:portaldata.id,status:item.status,responsedate:formatDate(new Date(),"yyyy-MM-dd"),imageUrl:item.imageUrl,supportingImageUrls:item.supportingImageUrls};
-                        await missionGDocFromSDK.cfClass.updateData(
+                        await missionFromSDK.cfClass.updateData(
                             item.id, updateField,
                             (res) => {
                                 console.log("更新任务状态为开审成功"+portaldata.id,res);
@@ -2101,10 +1570,11 @@
         let localreview = [];
         let tmpstorage = null ;
         let sdt = formatDate(new Date(),"yyyy-MM-dd HH:mm:ss");
-        let sloc= await getLocation(portalData);
+        let sloc= await getLocation(pageData);
         let ssc = document.querySelector('#review-page-title');
         let sscore = "";
         let pdata = data;
+        let mission = global.mission;
         //console.log("Main-saveReviewtoLocal:",pdata);
         sscore = Object.values(data)
             .map(v => v === 5 ? "Y" : v === 3 ? "D" : v === 1 ? "N" : "")
@@ -2141,14 +1611,14 @@
             };
 
             // 根据条件选择存储键
-            let miss = missionGDoc.find(mission => mission.portalID === pdata.id);
+            let miss = mission.find(mission => mission.portalID === pdata.id);
             if (miss) {
                 // 符合条件：保存到reviewLista
                 miss.ownerstatus = true ;
                 //console.log("保存池中已审(id)-reviewLista",pageData.title);
                 saveReviewData('reviewLista', reviewData);
             }
-            else if (privatePortal.indexOf(pageData.title) >= 0 || missionGDoc.some(item => item.title === pageData.title) || gpausePortal.indexOf(pageData.title) > 0 || sloc === "池中")
+            else if (privatePortal.indexOf(pageData.title) >= 0 || mission.some(item => item.title === pageData.title) || gpausePortal.indexOf(pageData.title) > 0 || sloc === "池中")
             {
                 // 符合条件：保存到reviewLista
                 //console.log("保存池中已审(title)-reviewLista",pageData.title);
@@ -2162,9 +1632,11 @@
             console.error('处理评审数据时发生错误：', e);
         }
     }
+
     //监听提交按钮，调用saveReviewtoLocal保存审po记录到本地
     function getSubmitButtonClick(){
         let p1 = document.querySelector('button[class="wf-button wf-split-button__main wf-button--primary"]');
+        let portalData = global.portalData;
         console.log(p1);
         if (p1) {
             p1.addEventListener("click", function () {
@@ -2175,6 +1647,7 @@
             })
         }
     }
+
     // 提取通用函数：处理评审数据的存储逻辑
     function saveReviewData(storageKey, reviewData) {
         // 初始化数据数组
@@ -2228,6 +1701,7 @@
             }
         }
     }
+
 
     //注入标签：任务列表、最近审的po、池中/本地/外地、中文地址
     //新po打分
@@ -2505,6 +1979,7 @@
     //池中、本地、外地判断 返回1：池中；2：本地；3：外地；0：无
     async function getLocation(portal){
         let ibaserate=null;
+        let mission = global.mission;
         //池中池外地址判断
         //console.log(portal);
         const priCityName = getPriCityName(portal.lng,portal.lat);
@@ -2546,10 +2021,10 @@
         }
         //任务列表判断
         //console.log(`判断池中`,portal);
-        missionGDoc.forEach(item => {
+        mission.forEach(item => {
             //console.log(`判断池中$item`,item);
             if((item.title === portal.title || item.id === portal.id) & (Math.abs(portal.lat-item.lat)<=ilatdis) & (Math.abs(portal.lng-item.lng)<=ilngdis)){
-                //console.log("位置判断missionGDoc：池中");
+                //console.log("位置判断mission：池中");
                 ibaserate = "池中";
             }
         })
@@ -2565,26 +2040,21 @@
 
     //在审核页review显示审过的po
     async function showReviewedReview() {
-      //console.log('showreview:',missionGDoc);
-      if(userEmail === null) {
+        let mission = global.mission;
+        console.log('showreview:',mission);
+        await ready.userReady;
+        let userEmail = global.user.userEmail;
+        let performance = global.user.performance;
+        console.log('showreview:',userEmail);
         // 先获取用户信息并等待完成
-        const restext = await getUser();
-          console.log('restext',restext);
-        // 处理用户信息
-          if(restext.result.socialProfile){
-              userEmail = restext.result.socialProfile.email;
-              performance = restext.result.performance;
-              document.title = userEmail;
-          }
-
         if (userEmail != null) {
-          localStorage.setItem("showReviewedReview-userEmail", userEmail);
+            localStorage.setItem("showReviewedReview-userEmail", userEmail);
         } else return;
         //console.log("最终获取到的用户邮箱：", userEmail);
-      }
+
         try{
 
-                missionGDoc.forEach(item => {
+                mission.forEach(item => {
                     item.ownerstatus = false;
                 })
                 //let prpo = JSON.parse(localStorage.getItem('Reviewed1'));
@@ -2595,7 +2065,7 @@
                     //console.log('reviewData',reviewData);
                     for (const item of reviewData) {
                         if(item.user === userEmail){
-                            const matchingMission = missionGDoc.find(mission => mission.portalID === item.id);
+                            const matchingMission = mission.find(mission => mission.portalID === item.id);
                             //console.log('matchingMission',matchingMission);
                             if(matchingMission){
                                 matchingMission.ownerstatus = true ;
@@ -2610,7 +2080,7 @@
                     //console.log('reviewData',reviewData);
                     for (const item of reviewData) {
                         if(item.user === userEmail){
-                            const matchingMission = missionGDoc.find(mission => mission.portalID === item.id);
+                            const matchingMission = mission.find(mission => mission.portalID === item.id);
                             if(matchingMission){
                                 matchingMission.ownerstatus = true ;
                             }
@@ -2618,11 +2088,11 @@
                     }
                 }
 
-                //console.log('showReviewedReview',missionGDoc);
+                //console.log('showReviewedReview',mission);
                 //生成 ：三种任务po归类 ：待完成2|已完成1|未进池3|已终止4
                 //<a href='https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/images/"+missionlist1[k][0]+".png' target='_blank'>"+missionlist1[k][0]+"</a>
                 let tmmiss1="已审核：";let tmmiss2="审核中：";let tmmiss3="未进池：";let tmmiss4="";
-                missionGDoc.forEach(item => {
+                mission.forEach(item => {
                     //待完成
                     //console.log(item.title+':ownerstatus',item.ownerstatus);
                     if (item.status === "提交" ||item.status === "审核" ){
@@ -2661,26 +2131,20 @@
     }
 
     //首页home显示用户审过的po (似乎不再使用，代码现放在options中，连带generateReviewTable也不再使用)
-    async function showReviewedHome() {
+   /* async function showReviewedHome() {
         return; //测试下面是否已经不再使用
         try {
-            if(userEmail === null) {
-                // 先获取用户信息并等待完成
-                const restext = await getUser();
-                // 处理用户信息
-                console.log('restext',restext);
-                if(restext.result.socialProfile){
-                    userEmail = restext.result.socialProfile.email;
-                    performance = restext.result.performance;
-                    document.title = userEmail;
-                }
+          await ready.userReady;
+          let userEmail = global.user.userEmail;
+          let performance = global.user.performance;
+
 
                 if (userEmail != null) {
                     localStorage.setItem("currentUser", userEmail);
                     document.title = userEmail;
                 } else return;
                 //console.log("最终获取到的用户邮箱：", userEmail);
-            }
+
             // 更新页面DOM
             $(".wf-page-header__title.ng-star-inserted").replaceWith(
                 `<div class='placestr'><font size=5>${userEmail}</font></div>`
@@ -2710,15 +2174,9 @@
             <div id='privatePortal2'></div>
         `);
 
-            // 等待获取任务数据（现在处于async函数中，可安全使用await）
-            console.log("getmissionhome");
-            await getMissionFromCloudFlare();
-
-            //console.log("missionGDoc.length1", missionGDoc.length);
-
             // 处理任务数据
             showReviewedHome1();
-            if (missionGDoc.length <= 0) {
+            if (mission.length <= 0) {
                 console.log("无符合条件的任务数据");
                 // 可添加无数据提示
             }
@@ -2731,15 +2189,13 @@
         }
     }
 
-    function showReviewedHome1()
+    async function showReviewedHome1()
     {
         return; //测试下面是否已经不再使用
         try{
-            if(!userEmail)
-            {
-                //      userEmail=getUser();  //会引起promise错误
-            }
-
+          await ready.userReady;
+          let userEmail = global.user.userEmail;
+          let performance = global.user.performance;
 
             //以下，生成 跟审列表
             {
@@ -2764,26 +2220,6 @@
                     sfdetail+="</tbody></table>";
                 }
                 $("#idfollow").replaceWith(sftitle+sfdetail);
-            }
-
-            //以下，生成 超时列表
-            {
-                let sftitle="<table style='width:100%'><thead><tr><th style='width:20%'>ID</th><th style='width:15%'>名称</th><th style='width:8%'>纬度</th><th style='width:8%'>经度</th><th style='width:15%'>时间</th><th style='width:29%'>跟审情况</th></thead>";
-                let sfdetail = "";
-                let slocalexpire = [];
-                if(localStorage.getItem("reviewExpList")) slocalexpire = JSON.parse(localStorage.getItem("reviewExpList"));
-                //console.log(slocalexpire);
-                if(slocalexpire.length>0){
-                    sfdetail+="<tbody>";
-                    //console.log(slocalexpire[0]);
-                    let icnt = 0;if (slocalexpire.length>expirePortalDisplay) icnt = slocalexpire.length - expirePortalDisplay;
-                    for (let i=slocalexpire.length - 1;i>=icnt;i--){
-                        const tmpDateTime = slocalexpire[i].dateTime ? (new Date(slocalexpire[i].dateTime).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }).replace(/\//g, '-')) : "";
-                        sfdetail+="<tr><td>"+slocalexpire[i].id+"</td><td>"+slocalexpire[i].title+"</td><td>"+slocalexpire[i].lat+"</td><td>"+slocalexpire[i].lng+"</td><td>" + tmpDateTime + "</td><td>"+slocalexpire[i].review+"</td></tr>";
-                    }
-                    sfdetail+="</tbody></table>";
-                }
-                $("#idexpire").replaceWith(sftitle+sfdetail);
             }
 
             //以下，生成 上传列表
@@ -2816,7 +2252,7 @@
             replaceElement("#privatePortal2", tableHtmlB);
 
             //以下，生成任务列表显示：smis：表头；smistmp：最终表格；sultmp：用户邮箱排列块
-            //放在最后，因为需要generateReviewTable里读取本地来判断是否审过=>更新missionGDoc中的ownerstatus
+            //放在最后，因为需要generateReviewTable里读取本地来判断是否审过=>更新mission中的ownerstatus
             //下一步，是否加入读取网络文件来判断是否审过？
             {
                 //smistmp(字符串)/missionPortal(DOM元素)  ; sultmp(字符串，用户邮箱)/missionuser(显示用户邮箱排列块)
@@ -2830,7 +2266,7 @@
                 let smistmp="";let sstmp="";let ssok="";
                 smistmp=smis+"<tbody>";
                 //首页地图页，第一个标签：在审任务
-                missionGDoc.forEach(item => {
+                mission.forEach(item => {
                     let stitle = item.portalID ? `<td><a href='${item.imageUrl}' target='_blank'>${item.title}</a></td>` : `"<td>${item.title}</td>"`;
                     let sstatus = "<td>"+item.status+"</td>";
                     // 如果有值，就生成整个属性字符串，注意末尾带一个空格；没值就彻底留空
@@ -2848,18 +2284,8 @@
                     let smove = "<td>"+(item.moveoptions === "右" ? "最右" :( item.moveoptions === "下" ? "最下" : (item.moveoptions+item.moveplace)))+"</td>";
                     let ssubmitter = "<td>"+item.submitter+"</td>";
                     smistmp += "<tr>" + stitle + sstatus + slatlng + stypes + sbegin + ssubmitteddate + slat + slng + smove + ssubmitter + "</tr>";
-
-                    /*
-                    smistmp+="<tr><td><a href='"+item.imageUrl+"' target='_blank'>"+item.title+"</a></td>"
-                        +"<td>"+(item.status === "通过" ? "✓" : "" )+"</td>"
-                        +'<td><a href="javascript:void(0);" us="us2" owner="' + (item.submitter === userEmail ? true : false) + '" tagName="' + item.portalID + '" powner="' + （item.submitter ? item.submitter : ""） + '" onclick="switchUserReviewDiv()";>'+item.lat+','+item.lng+"</a></td>"
-                        +'<td><a href="javascript:void(0);" us="us1" owner="' + (item.submitter === userEmail ? true : false) + '" tagName="' + item.portalID + '" powner="' + （item.submitter ? item.submitter : ""）  + '" onclick="switchUserReviewDiv()";>'+item.types+"</a></td>"
-                        +"<td>"+ (item.status === "审核" || item.status === "通过" ? "✓" : "" ) +"</td><td>"+ (item.ownerstatus === true ? '✓' : '') +"</td>"+
-                        "<td><a href='"+durl+"/portal/portaluseremail/portal."+item.portalID+".useremail.json'  target='_blank'>"+item.submitteddate+"</a></td>"
-                        +"<td><a href='https://www.google.com/maps/search/?api=1&query="+item.lat+','+item.lng+"&zoom=16' target='_blank'>"+item.lat+"</a></td><td>"+item.lng+"</td><td>"+(item.moveoptions === "右" ? "最右" :( item.moveoptions === "下" ? "最下" : (item.moveoptions+item.moveplace)))+"</td>"
-                        +"</tr>";*/
                 });
-                //console.log('homepage',missionGDoc);
+                //console.log('homepage',mission);
                 let sultmp = "<div id='idUserEmail' style='display:none'><div><table><thead><tr><th>标题1</th><th>标题2</th><tr></thead><tbody><tr><td>数据1</td><td>数据2</td></tr></tbody></table></div></div>";
                 //console.log("missionPortal1",$("#missionPortal1"));
                 smistmp+="</tbody></table>";
@@ -2897,9 +2323,14 @@
 
         } catch(e){console.log(e);}
 
-    }
+    } */
+
     // 通用函数：生成评审数据表格
-    function generateReviewTable(storageKey, displayLimit) {
+    async function generateReviewTable(storageKey, displayLimit) {
+        await ready.userReady;
+        let userEmail = global.user.userEmail;
+        let performance = global.user.performance;
+        let mission = global.mission;
         // 1. 安全读取并解析本地存储数据
         let reviewData = [];
         try {
@@ -2982,7 +2413,7 @@
             if (usernamelist?.indexOf(user) >= 0 || user === userEmail) {
 
                 //通过id判断当前用户是否审过-20251007改
-                const matchingMission = missionGDoc.find(mission => mission.portalID === id);
+                const matchingMission = mission.find(mission => mission.portalID === id);
                 //console.log(`matchingMission:${id}`,matchingMission);
                 if (matchingMission) {
                     //console.log("matchingMission-ownerstatus",matchingMission.ownerstatus);
@@ -2990,7 +2421,7 @@
                 }
                 //通过名称匹配来判断当前用户是否审过
                 /*
-                const matchingMission = missionGDoc.find(mission => mission.title === title);
+                const matchingMission = mission.find(mission => mission.title === title);
                 if (matchingMission) {
                     try {
                         const responseDate = new Date(matchingMission.responsedate);
@@ -3581,8 +3012,8 @@
     })()
 
     async function onReviewPage() {
-        //等待SDK-missionGDoc
-        await missionGDocFromSDK.ready();
+        //等待SDK-mission
+        await missionFromSDK.ready();
         //初始化元素
         awaitElement(() => ( document.querySelector("main[aria-labelledby='review-page-title']") )
                     ).then(ref => {
@@ -3649,8 +3080,11 @@
     // 监控浏览器前进、后退
     window.addEventListener('popstate', onPageChange);
 
-    function initElement() {
+    async function initElement() {
         const DISLOG = false;
+        await ready.userReady;
+        let userEmail = global.user.userEmail;
+        let performance = global.user.performance;
         if(DISLOG) console.log('initElement start');
         awaitElement(() => ( document.querySelector('[data-testid="header-bar"]') )
           ).then(async ref => {
