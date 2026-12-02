@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Follow
 // @namespace    AuOPR
-// @version      5.0.26.1
+// @version      5.0.27.1
 // @description  Following other people's review
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -2701,7 +2701,7 @@
 
         const isSkip = isSkipPayload(currentData);
 
-        console.group("本地保存审核数据");
+        console.groupCollapsed("本地保存审核数据");
 
         // =====================================================
         // 2. 判断是否需要上传
@@ -2808,7 +2808,7 @@
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
 
-        console.group("保存跟审");
+        console.groupCollapsed("保存跟审");
 
         const storageKey = userEmail + "follow";
         let followList = [];
@@ -2945,7 +2945,7 @@
 
         }
 
-        console.group("上传审核数据");
+        console.groupCollapsed("上传审核数据");
 
         // =====================================================
         // 3. 创建本地审核记录
