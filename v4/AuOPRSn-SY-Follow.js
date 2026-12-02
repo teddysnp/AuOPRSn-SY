@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Follow
 // @namespace    AuOPR
-// @version      5.0.24.1
+// @version      5.0.25.1
 // @description  Following other people's review
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -655,7 +655,7 @@
                         }
                         let tmppayload = structuredClone(payload);
 
-                        Logger.log(DISLOG2, "原版审核数据", payload);
+                        Logger.log(data.id, "原版审核数据", payload);
 
                         // NEW + 挪 PO，直接用网络审核结果覆盖 data
                         if (cloudReviewData !== null && cloudReviewData.newLocation) {
@@ -683,8 +683,9 @@
                         // 保存提交前的数据
                         savePostData(tmppayload);
 
-                        Logger.log(DISLOG2, "提交的审核数据", tmppayload);
-                        Logger.print(DISLOG2);
+                        Logger.log(data.id, "提交的审核数据", tmppayload);
+                        Logger.print(data.id);
+                        Logger.clear(data.id);
                         //let titlescore = document.querySelector('#review-page-title');
                         //if (titlescore) titlescore.textContent = "";
 
@@ -711,8 +712,9 @@
 
                     savePostData(payload);
 
-                    Logger.log(DISLOG2, 'Skip POST:', payload);
-                    Logger.print(DISLOG2);
+                    Logger.log(data.id, 'Skip POST:', payload);
+                    Logger.print(data.id);
+                    Logger.clear(data.id);
 
                     return payload;
                 } ,
@@ -2697,14 +2699,14 @@
             shouldUpload = true;
         }
 
-        Logger.log(DISLOG2, "云端数据:", cloudData);
-        Logger.log(DISLOG2, "本次 payload:", currentData);
-        Logger.log(DISLOG2, "云端是否存在:", hasCloudData);
-        Logger.log(DISLOG2, "用户主动点击:", isUserClick);
-        Logger.log(DISLOG2, "本次是否 skip:", isSkip);
-        Logger.log(DISLOG2, "本次与云端是否一致:", !isDifferent);
-        Logger.log(DISLOG2, "是否强制上传:", isForcedUpload);
-        Logger.log(DISLOG2, "最终是否上传:", shouldUpload);
+        Logger.log(currentId, "云端数据:", cloudData);
+        Logger.log(currentId, "本次 payload:", currentData);
+        Logger.log(currentId, "云端是否存在:", hasCloudData);
+        Logger.log(currentId, "用户主动点击:", isUserClick);
+        Logger.log(currentId, "本次是否 skip:", isSkip);
+        Logger.log(currentId, "本次与云端是否一致:", !isDifferent);
+        Logger.log(currentId, "是否强制上传:", isForcedUpload);
+        Logger.log(currentId, "最终是否上传:", shouldUpload);
 
         // =====================================================
         // 3. 云端存在时，保存本地跟审记录
@@ -2728,8 +2730,8 @@
         // =====================================================
 
         if (!shouldUpload) {
-            Logger.log(DISLOG2, "不上传:", currentId, portalData?.title );
-            Logger.log(DISLOG2, "⏸审核结束:", currentId, portalData?.title );
+            Logger.log(currentId, "不上传:", currentId, portalData?.title );
+            Logger.log(currentId, "⏸审核结束:", currentId, portalData?.title );
             return;
         }
 
@@ -2737,7 +2739,7 @@
         // 5. 调用上传接口
         // =====================================================
 
-        Logger.log(DISLOG2, "调用上传接口:", currentId, portalData?.title );
+        Logger.log(currentId, "调用上传接口:", currentId, portalData?.title );
 
         try {
             const uploadData = prepareUploadData(data);
@@ -2749,7 +2751,7 @@
 
             }
 
-            Logger.log(DISLOG2, "最终上传数据:", uploadData);
+            Logger.log(currentId, "最终上传数据:", uploadData);
 
             await uploadPostData(uploadData);
 
@@ -2854,7 +2856,7 @@
             JSON.stringify(localpd)
         );
 
-        Logger.log(DISLOG3, "保存本地上传记录:", tmpupload);
+        Logger.log(tmpupload.id, "保存本地上传记录:", tmpupload);
 
     }
 
@@ -2974,17 +2976,18 @@
 
         try {
 
-            Logger.log(DISLOG3, "上传审核数据:", uploadData);
+            Logger.log(id, "上传审核数据:", uploadData);
 
             const res = await missionGDocFromSDK.uploadDataToR2(
                 "portal/portalreview/",
                 "portal." + id + ".json",
                 uploadData,
-                DISLOG3
+                id
             );
 
-            Logger.log(DISLOG3, "审核上传结束:", id);
-            Logger.print(DISLOG3);
+            Logger.log(id, "审核上传结束:", id);
+            Logger.print(id);
+            Logger.clear(id);
 
         } catch (error) {
 
