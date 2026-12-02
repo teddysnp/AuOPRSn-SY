@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Main
 // @namespace    AuOPR
-// @version      8.0.22.1
+// @version      8.0.23.1
 // @description  try to take over the world!
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -601,8 +601,9 @@
                         console.log('mainReview:POST');
                         console.log('mainReview POST payload:', payload);
                     }
-                    Logger.log(DISLOG2, "POST payload:", payload);
-                    Logger.print(DISLOG2);
+                    Logger.log(portalData.title, "POST payload:", payload);
+                    Logger.print(portalData.title);
+                    Logger.clear(portalData.title);
                     mywin.clearInterval(timer);
                     timer = null;
 
@@ -620,8 +621,9 @@
                         console.log('mainReview:POST');
                         console.log('mainReview POST payload:', payload);
                     }
-                    Logger.log(DISLOG2, "POST payload:", payload);
-                    Logger.print(DISLOG2);
+                    Logger.log(portalData.title, "POST payload:", payload);
+                    Logger.print(portalData.title);
+                    Logger.clear(portalData.title);
                     mywin.clearInterval(timer);
                     timer = null;
 
@@ -820,8 +822,8 @@
                     console.log("injectTimer:portalData为空",portalData);
                     return;
                 }
-                Logger.log(DISLOG1,`1️⃣开始新审核:`,portalData.title);
-                Logger.log(DISLOG1,`📋原始po数据`,portalData);
+                Logger.log(portalData.title,`1️⃣开始新审核:`,portalData.title);
+                Logger.log(portalData.title,`📋原始po数据`,portalData);
                 uploadReviewMark(portalData);  //上传数据至用户打卡
                 initTimer(portalData.expires ,portalData);
             } catch (e) {
@@ -906,7 +908,7 @@
                             D: "懵"
                         })[char]);
                         titlescore.textContent = score1;
-                        Logger.log(DISLOG1,'打分:',`${score},${score1}`);
+                        Logger.log(portalData.title,'打分:',`${score},${score1}`);
                     }
                 }
                 scoreAlready = true;
@@ -941,7 +943,7 @@
                 let ltd = document.getElementById("id-myheader-timertimelabel2");
                 if(ltd) updateTime(ltd, expiry);
 
-                Logger.print("审核数据");
+                Logger.print(portalData.title);
 
                 let tmpautoReview = localStorage.autoReview;
                 let ilimit = config.review.reviewTime * 60 +60 ;
@@ -991,7 +993,7 @@
                                 let btnrejectsubsubmit = [...document.querySelectorAll("div[role='dialog'] button.bg-wf-action-primary:not(:disabled)")]
                                 .find(btn => !btn.closest("#check-duplicates-card"));
                                 if(btnrejectsubsubmit) {
-                                    Logger.log(DISLOG2, "提交按钮", "适当拒按钮被点击");
+                                    Logger.log(portalData.title, "提交按钮", "适当拒按钮被点击");
                                     btnrejectsubsubmit.click();
                                 }
                             } else { //打分项没有选否，那么可能是点击了：检举； 后续可能还有其它情况，改版后再随之更改
@@ -1000,7 +1002,7 @@
                                 ?.querySelectorAll("button");
 
                                 if (btns?.[1] && !btns[1].disabled) {
-                                    Logger.log(DISLOG2, "提交按钮", "检举按钮被点击");
+                                    Logger.log(portalData.title, "提交按钮", "检举按钮被点击");
                                     btns[1].click();
                                 }
                             }
@@ -1018,7 +1020,7 @@
                                         supcommitbtn = supcommit.querySelector(".bg-wf-action-primary");
                                         if(supcommitbtn) {
                                             isub = true;
-                                            Logger.log(DISLOG2, "提交按钮", "重复按钮被点击");
+                                            Logger.log(portalData.title, "提交按钮", "重复按钮被点击");
                                             supcommitbtn.click();
                                         }
                                     } else {
@@ -1028,11 +1030,11 @@
                                             if(!submitButtonClicked){
                                                 //console.log(submitButtonClicked);
                                                 submitButtonClicked = true;
-                                                Logger.log(DISLOG2,`提交：${portalData.id},${portalData.title}`);
+                                                Logger.log(portalData.title,`提交：${portalData.id},${portalData.title}`);
                                                 submitCountDown=null;
                                                 //提交
                                                 p1.click();
-                                                Logger.log(DISLOG2,`提交按钮被点击`);
+                                                Logger.log(portalData.title,`提交按钮被点击`);
                                             }
                                         }
                                     }
@@ -1144,7 +1146,7 @@
     }
     //超时处理
     function timerReviewExpired(portalData) {
-        Logger.log(DISLOG2, "超时了：", `${portalData.title},${portalData.id}`);
+        Logger.log(portalData.title, "超时了：", `${portalData.title},${portalData.id}`);
         //保存到本地超时部分
         let reviewExpList = [];
         try {
@@ -1165,7 +1167,7 @@
         localStorage.setItem('reviewExpList',JSON.stringify(reviewExpList));
         //点击下一个按钮
         setTimeout(function(){
-            Logger.log(DISLOG2, "提交按钮", "超时，点击下一个");
+            Logger.log(portalData.title, "提交按钮", "超时，点击下一个");
             expButton.click();
         },500);
     }
@@ -1173,7 +1175,7 @@
     function timerError(portalData) {
         let perr = document.querySelector('[data-testid="header-review-actions"]').querySelector('.border-wf-border-control');
         if(perr) {
-            Logger.log(DISLOG2, "提交按钮", "错误，重试按钮");
+            Logger.log(portalData.title, "提交按钮", "错误，重试按钮");
             createNotify("错误po", {
                 body: "忽略："+portalData.title,
                 icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/stop.ico",
