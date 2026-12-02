@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Main
 // @namespace    AuOPR
-// @version      8.0.24.1
+// @version      8.0.25.1
 // @description  try to take over the world!
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -859,7 +859,7 @@
                     console.log("injectTimer:portalData为空",portalData);
                     return;
                 }
-                console.group(portalData.title);
+                console.groupCollapsed(portalData.title);
                 console.log(`1️⃣开始新审核:`,portalData.title);
                 console.log(`📋原始po数据`,portalData);
                 uploadReviewMark(portalData);  //上传数据至用户打卡
