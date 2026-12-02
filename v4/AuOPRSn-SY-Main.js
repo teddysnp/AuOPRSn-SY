@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Main
 // @namespace    AuOPR
-// @version      8.0.23.1
+// @version      8.0.24.1
 // @description  try to take over the world!
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -224,61 +224,98 @@
     }
 
     //*********************  日志操作 *********************//
-    const Logger = {
-        groups: {},
 
-        // 分组、名称、数值
-        log(group, name, value) {
-            if (!this.groups[group]) {
-                this.groups[group] = [];
+    const Logger1 = {
+    groups: {},
+
+    // 分组、名称、数值
+    log(group, name, value) {
+        if (!this.groups[group]) {
+            this.groups[group] = [];
+        }
+
+        // 获取调用来源
+        // 获取调用来源
+        const stack = new Error().stack?.split("\n") ?? [];
+        const caller = stack[2]?.trim() ?? "unknown";
+
+        const match = caller.match(
+            /at\s+(.*?)\s+\((.*)\)|at\s+(.*)/
+        );
+
+        const source = match
+        ? {
+            function: match[1] || "(anonymous)",
+            location: match[2] || match[3] || "unknown"
+        }
+        : {
+            function: "unknown",
+            location: caller
+        };
+
+        // 保存对象快照
+        let snapshot = value;
+
+        if (value !== null && typeof value === "object") {
+            try {
+                snapshot = structuredClone(value);
+            } catch (e) {
+                snapshot = value;
             }
+        }
 
-            // 保存对象快照
-            let snapshot = value;
+        this.groups[group].push({
+            name,
+            value: snapshot,
+            source
+        });
+    },
 
-            if (value !== null && typeof value === "object") {
-                try {
-                    snapshot = structuredClone(value);
-                } catch (e) {
-                    snapshot = value;
-                }
-            }
-
-            this.groups[group].push({
-                name,
-                value: snapshot
-            });
-        },
-
-        // 打印指定分组，支持多个分组
-        print(...groups) {
-            const names = groups.length
+    // 打印指定分组，支持多个分组
+    print(...groups) {
+        const names = groups.length
             ? groups.flat()
             : Object.keys(this.groups);
 
-            for (const group of names) {
-                const logs = this.groups[group];
+        for (const group of names) {
+            const logs = this.groups[group];
 
-                if (!logs) continue;
+            if (!logs) continue;
 
-                console.groupCollapsed(group);
+            console.groupCollapsed(group);
 
-                for (const item of logs) {
-                    console.log(item.name, item.value);
-                }
+            for (const item of logs) {
+                console.groupCollapsed(
+                    `%c${item.name} %c${item.source.function} %c${item.source.location}`,
+                    "color:#2196F3;font-weight:bold",
+                    "color:#4CAF50",
+                    "color:#999"
+                );
 
+                console.log(item.value);
                 console.groupEnd();
             }
-        },
 
-        // 清除指定分组或全部
-        clear(group) {
-            if (group) {
-                delete this.groups[group];
-            } else {
-                this.groups = {};
-            }
+            console.groupEnd();
         }
+    },
+
+    // 清除指定分组或全部
+    clear(group) {
+        if (group) {
+            delete this.groups[group];
+        } else {
+            this.groups = {};
+        }
+    }
+};
+    const Logger = {
+
+        // 分组、名称、数值
+        log(group, name, value) {
+            console.log(name,value);
+        }
+
     };
 
     //*********************  任务操作 *********************//
@@ -601,14 +638,12 @@
                         console.log('mainReview:POST');
                         console.log('mainReview POST payload:', payload);
                     }
-                    Logger.log(portalData.title, "POST payload:", payload);
-                    Logger.print(portalData.title);
-                    Logger.clear(portalData.title);
+                    console.log("POST payload:", payload);
                     mywin.clearInterval(timer);
                     timer = null;
 
                     saveReviewtoLocal(global.portalData, payload);
-
+                    //console.groupEnd();
                     return payload;
                 }
             },
@@ -621,11 +656,11 @@
                         console.log('mainReview:POST');
                         console.log('mainReview POST payload:', payload);
                     }
-                    Logger.log(portalData.title, "POST payload:", payload);
-                    Logger.print(portalData.title);
-                    Logger.clear(portalData.title);
+                    console.log("POST payload:", payload);
                     mywin.clearInterval(timer);
                     timer = null;
+
+                    //console.groupEnd();
 
                     return payload;
                 }
@@ -649,6 +684,8 @@
                 match: url => url.includes('/api/v1/vault/review'),
 
                 handler: (data) => {
+
+                    console.groupEnd();
 
                     if (DISFetchLog) {
                         console.log('捕捉到：/api/v1/vault/review:GET');
@@ -789,7 +826,7 @@
                 timer = null;
 
                 let portalData = null;
-                Logger.log(DISLOG1,'injectTimer:response',response);
+                //console.log('injectTimer:response',response);
                 const json = JSON.parse(response);
                 if (!json) {
                     console.log("response is not json:",response);
@@ -822,8 +859,9 @@
                     console.log("injectTimer:portalData为空",portalData);
                     return;
                 }
-                Logger.log(portalData.title,`1️⃣开始新审核:`,portalData.title);
-                Logger.log(portalData.title,`📋原始po数据`,portalData);
+                console.group(portalData.title);
+                console.log(`1️⃣开始新审核:`,portalData.title);
+                console.log(`📋原始po数据`,portalData);
                 uploadReviewMark(portalData);  //上传数据至用户打卡
                 initTimer(portalData.expires ,portalData);
             } catch (e) {
@@ -846,7 +884,7 @@
             setTimeout(function(){
                 uploadPortalData(portalData,loc);
             },3000);
-        console.log('initTimeElement begin');
+            //console.log('initTimeElement begin');
 
             await initTimeElement(portalData, loc);
 
@@ -908,7 +946,7 @@
                             D: "懵"
                         })[char]);
                         titlescore.textContent = score1;
-                        Logger.log(portalData.title,'打分:',`${score},${score1}`);
+                        console.log('打分:',`${score},${score1}`);
                     }
                 }
                 scoreAlready = true;
@@ -993,7 +1031,7 @@
                                 let btnrejectsubsubmit = [...document.querySelectorAll("div[role='dialog'] button.bg-wf-action-primary:not(:disabled)")]
                                 .find(btn => !btn.closest("#check-duplicates-card"));
                                 if(btnrejectsubsubmit) {
-                                    Logger.log(portalData.title, "提交按钮", "适当拒按钮被点击");
+                                    console.log("提交按钮", "适当拒按钮被点击");
                                     btnrejectsubsubmit.click();
                                 }
                             } else { //打分项没有选否，那么可能是点击了：检举； 后续可能还有其它情况，改版后再随之更改
@@ -1002,7 +1040,7 @@
                                 ?.querySelectorAll("button");
 
                                 if (btns?.[1] && !btns[1].disabled) {
-                                    Logger.log(portalData.title, "提交按钮", "检举按钮被点击");
+                                    console.log("提交按钮", "检举按钮被点击");
                                     btns[1].click();
                                 }
                             }
@@ -1020,7 +1058,7 @@
                                         supcommitbtn = supcommit.querySelector(".bg-wf-action-primary");
                                         if(supcommitbtn) {
                                             isub = true;
-                                            Logger.log(portalData.title, "提交按钮", "重复按钮被点击");
+                                            console.log("提交按钮", "重复按钮被点击");
                                             supcommitbtn.click();
                                         }
                                     } else {
@@ -1030,11 +1068,11 @@
                                             if(!submitButtonClicked){
                                                 //console.log(submitButtonClicked);
                                                 submitButtonClicked = true;
-                                                Logger.log(portalData.title,`提交：${portalData.id},${portalData.title}`);
+                                                console.log(`提交：${portalData.id},${portalData.title}`);
                                                 submitCountDown=null;
                                                 //提交
                                                 p1.click();
-                                                Logger.log(portalData.title,`提交按钮被点击`);
+                                                console.log(`提交按钮被点击`);
                                             }
                                         }
                                     }
@@ -1146,7 +1184,7 @@
     }
     //超时处理
     function timerReviewExpired(portalData) {
-        Logger.log(portalData.title, "超时了：", `${portalData.title},${portalData.id}`);
+        console.log("超时了：", `${portalData.title},${portalData.id}`);
         //保存到本地超时部分
         let reviewExpList = [];
         try {
@@ -1167,7 +1205,7 @@
         localStorage.setItem('reviewExpList',JSON.stringify(reviewExpList));
         //点击下一个按钮
         setTimeout(function(){
-            Logger.log(portalData.title, "提交按钮", "超时，点击下一个");
+            console.log("提交按钮", "超时，点击下一个");
             expButton.click();
         },500);
     }
@@ -1175,7 +1213,7 @@
     function timerError(portalData) {
         let perr = document.querySelector('[data-testid="header-review-actions"]').querySelector('.border-wf-border-control');
         if(perr) {
-            Logger.log(portalData.title, "提交按钮", "错误，重试按钮");
+            console.log("提交按钮", "错误，重试按钮");
             createNotify("错误po", {
                 body: "忽略："+portalData.title,
                 icon: "https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/source/stop.ico",
@@ -1432,7 +1470,7 @@
                 });*/
                 missionFromSDK.updateReviewMark(portaldata.id, newUserMark)
                     .then( (res) => {
-                    console.log("新打卡", res);
+                     console.log("新打卡", res);
                 }, (err) => {
                     console.log('新打卡',e);
                 }
@@ -1463,11 +1501,11 @@
                 if (item.title === portaldata.title) {
                     if(Math.abs(item.lat-portaldata.lat)<=ilatdis & Math.abs(item.lng-portaldata.lng)<=ilngdis) {
                         isFirstReview = true;
-                        console.log("任务po没人审过",portaldata.id+","+portaldata.title);
+                         console.log("任务po没人审过",portaldata.id+","+portaldata.title);
                         pname = portaldata.title;preview=item.status;
                     } else
                     {
-                        console.log("任务po，但是位置信息奇怪");
+                         console.log("任务po，但是位置信息奇怪");
                     }
                 } else
                 {
@@ -1477,18 +1515,18 @@
             try{
                 if (item.title === portaldata.title) {
                     if(Math.abs(item.lat-portaldata.lat)<=ilatdis & Math.abs(item.lng-portaldata.lng)<=ilngdis) {
-                        if(DISLOG) console.log("任务po确认");
+                         console.log("任务po确认");
                         pname = portaldata.title;preview=item.status;
                     } else
                     {
-                        console.log("同名po，非任务po");
+                         console.log("同名po，非任务po");
                         return;
                     }
                     if(pname === null) {return;}
                     if((!item.portalID || item.portalID === null || item.portalID === "" ) || (item.portalID && item.status === "提交") ){
                         //if(item.portalID === null || item.portalID === "" || item.status !== "审核"){
-                        console.log("更新任务portalID",item.portalID);
-                        console.log("更新任务status",item.status);
+                         console.log("更新任务portalID",item.portalID);
+                         console.log("更新任务status",item.status);
                         item.status = "审核";
                         item.portalID = portaldata.id;item.responsedate = formatDate(new Date(),"yyyy-MM-dd");
                         if(portaldata.type !== "PHOTO") {
@@ -1499,7 +1537,7 @@
                         await missionFromSDK.cfClass.updateData(
                             item.id, updateField,
                             (res) => {
-                                console.log("更新任务状态为开审成功"+portaldata.id,res);
+                                 console.log("更新任务状态为开审成功"+portaldata.id,res);
                             },
                             (err) => {
                                 console.log("更新任务状态为开审错误"+portaldata.id,err);
@@ -1511,7 +1549,7 @@
                     {
 
                         // 调用示例
-                        console.log("任务po，保存用户审核打卡...");
+                         console.log("任务po，保存用户审核打卡...");
                         await saveUserMark(portaldata, userEmail, performance);
 
                         return;
@@ -1519,8 +1557,8 @@
                         //let resp1 = U_XMLHttpRequest("GET","https://pub-e7310217ff404668a05fcf978090e8ca.r2.dev/portal/portaluseremail/portal."+portaldata.id+".useremail.json")
                         let resp1 = readR2File("portal/portaluseremail/portal."+portaldata.id+".useremail.json")
                         .then(async (res)=>{
-                            console.log("读取打卡res",res);
-                            console.log("读取打卡resp1",resp1);
+                             console.log("读取打卡res",res);
+                             console.log("读取打卡resp1",resp1);
                             /*if(restext.indexOf("Error 404")>=0) {
                                 console.log("未找到打卡文件:",portaldata.id);
                                 saveNewUserMark();
@@ -1532,11 +1570,11 @@
                                 return;
                             }
                             const dupload = res.content;
-                            console.log("res",res);
+                             console.log("res",res);
                             //const dupload = JSON.parse(res.content);
                             for(let i=0;i<dupload.length;i++){
                                 if(dupload[i].useremail == userEmail) {
-                                    console.log("存过打卡了");
+                                     console.log("存过打卡了");
                                     return;
                                 }
                             }
@@ -2126,206 +2164,11 @@
                     let reviewed = document.querySelector("#id-reviewheader-reviewed");
                     if(reviewed) reviewed.innerHTML = tmmiss1;
                 }
-            
+
         } catch (e) {
             console.log("reviewShowErr",e);
         }
     }
-
-    //首页home显示用户审过的po (似乎不再使用，代码现放在options中，连带generateReviewTable也不再使用)
-   /* async function showReviewedHome() {
-        return; //测试下面是否已经不再使用
-        try {
-          await ready.userReady;
-          let userEmail = global.user.userEmail;
-          let performance = global.user.performance;
-
-
-                if (userEmail != null) {
-                    localStorage.setItem("currentUser", userEmail);
-                    document.title = userEmail;
-                } else return;
-                //console.log("最终获取到的用户邮箱：", userEmail);
-
-            // 更新页面DOM
-            $(".wf-page-header__title.ng-star-inserted").replaceWith(
-                `<div class='placestr'><font size=5>${userEmail}</font></div>`
-            );
-
-            $(".showcase-gallery").replaceWith(`
-            <div><font size=5>-任务-</font></div>
-            <div id='missionPortal1'></div>
-            <div id='missionuser'></div>
-            <div id='idlbfollow'></div>
-            <br>
-            <div><font size=5>跟审记录</font></div>
-            <div id='idfollow'></div>
-            <div id='idlbupload'></div>
-            <br>
-            <div><font size=5>超时记录</font></div>
-            <div id='idexpire'></div>
-            <div id='idlbexpire'></div>
-            <br>
-            <div><font size=5>上传记录</font></div>
-            <div id='idupload'></div>
-            <br>
-            <div><font size=5>池中已审</font></div>
-            <div id='privatePortal1'></div>
-            <br>
-            <div><font size=5>池外已审</font></div>
-            <div id='privatePortal2'></div>
-        `);
-
-            // 处理任务数据
-            showReviewedHome1();
-            if (mission.length <= 0) {
-                console.log("无符合条件的任务数据");
-                // 可添加无数据提示
-            }
-
-        } catch (error) {
-            // 集中捕获所有可能的错误
-            console.log("执行失败：", error);
-            // 刷新窗口（根据实际需求决定是否保留）
-            // mywin.location.reload();
-        }
-    }
-
-    async function showReviewedHome1()
-    {
-        return; //测试下面是否已经不再使用
-        try{
-          await ready.userReady;
-          let userEmail = global.user.userEmail;
-          let performance = global.user.performance;
-
-            //以下，生成 跟审列表
-            {
-                let sftitle="<table style='width:100%'><thead><tr><th style='width:20%'>ID</th><th style='width:15%'>名称</th><th style='width:8%'>纬度</th><th style='width:8%'>经度</th><th style='width:15%'>时间</th><th style='width:29%'>跟审情况</th></thead>";
-                let sfdetail = "";
-                let slocalfollow = [];
-                if(localStorage.getItem(userEmail+"follow")) slocalfollow = JSON.parse(localStorage.getItem(userEmail+"follow"));
-                //console.log(slocalfollow);
-                if(slocalfollow.length>0){
-                    sfdetail+="<tbody>";
-                    //console.log(slocalfollow[0]);
-                    let icnt = 0;if (slocalfollow.length>followPortalDisplay) icnt = slocalfollow.length - followPortalDisplay;
-                    for (let i=slocalfollow.length - 1;i>=icnt;i--){
-                        //let tmpDateTime = slocalfollow[i].dateTime ? (slocalfollow[i].dateTime.substring(0,10)+" "+slocalfollow[i].dateTime.substring(11,19)) : "";
-                        const tmpDateTime = slocalfollow[i].dateTime ? (new Date(slocalfollow[i].dateTime).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }).replace(/\//g, '-')) : "";
-                        //console.log(tmpDateTime); // 输出示例：2025-10-09 12:36:06（GMT+8 时间）
-                        sfdetail+="<tr><td><a href='" + durl + "/portal/portaluseremail/portal." + slocalfollow[i].id + ".useremail.json'  target='_blank'>" + slocalfollow[i].id + "</a></td>"+
-                            "<td><a href='" + durl + "/portal/portalreview/portal." + slocalfollow[i].id + ".json'  target='_blank'>" + slocalfollow[i].title + "</a></td>"+
-                            "<td><a href='" + durl + "/portal/portaldata/portal." + slocalfollow[i].id+".json'  target='_blank'>" + slocalfollow[i].lat + "</a></td>"+
-                            "<td>"+slocalfollow[i].lng+"</td><td>" + tmpDateTime + "</td><td>"+slocalfollow[i].review+"</td></tr>";
-                    }
-                    sfdetail+="</tbody></table>";
-                }
-                $("#idfollow").replaceWith(sftitle+sfdetail);
-            }
-
-            //以下，生成 上传列表
-            {
-                let sutitle="<table style='width:100%'><thead><tr><th style='width:20%'>ID</th><th style='width:15%'>名称</th><th style='width:8%'>纬度</th><th style='width:8%'>经度</th><th style='width:15%'>时间</th><th style='width:29%'>审核情况</th></thead>";
-                let sudetail = "";
-                let slocalupload = [];
-                if(localStorage.getItem(userEmail+"upload")) slocalupload = JSON.parse(localStorage.getItem(userEmail+"upload"));
-                //console.log(slocalupload);
-                if(slocalupload.length>0){
-                    sudetail+="<tbody>";
-                    let icnt = 0;if (slocalupload.length>uploadPortalDisplay) icnt = slocalupload.length - uploadPortalDisplay;
-                    for (let i=slocalupload.length - 1;i>=icnt;i--){
-                        const tmpDateTime = slocalupload[i].dateTime ? (new Date(slocalupload[i].dateTime).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }).replace(/\//g, '-')) : "";
-                        sudetail+="<tr><td><a href='"+durl+"/portal/portaluseremail/portal."+[i].id+".useremail.json'  target='_blank'>"+slocalupload[i].id+"</td>"+
-                            "<td><a href='" + durl + "/portal/portalreview/portal." + slocalupload[i].id + ".json'  target='_blank'>" + slocalupload[i].title + "</a></td>"+
-                            "<td><a href='" + durl + "/portal/portaldata/portal." + slocalupload[i].id+".json'  target='_blank'>" + slocalupload[i].lat + "</a></td>"+
-                            "<td>"+slocalupload[i].lng+"</td><td>"+tmpDateTime+"</td><td>"+slocalupload[i].review+"</td></tr>";
-                    }
-                    sudetail+="</tbody></table>";
-                }
-                $("#idupload").replaceWith(sutitle+sudetail);
-            }
-
-            // 处理池中评审列表（reviewLista → #privatePortal1）
-            const tableHtmlA = generateReviewTable('reviewLista', privatePortalDisplay1);
-            replaceElement("#privatePortal1", tableHtmlA);
-            // 处理池外评审列表（reviewListb → #privatePortal2）
-            const tableHtmlB = generateReviewTable('reviewListb', privatePortalDisplay2);
-            replaceElement("#privatePortal2", tableHtmlB);
-
-            //以下，生成任务列表显示：smis：表头；smistmp：最终表格；sultmp：用户邮箱排列块
-            //放在最后，因为需要generateReviewTable里读取本地来判断是否审过=>更新mission中的ownerstatus
-            //下一步，是否加入读取网络文件来判断是否审过？
-            {
-                //smistmp(字符串)/missionPortal(DOM元素)  ; sultmp(字符串，用户邮箱)/missionuser(显示用户邮箱排列块)
-                //0:title;1:位置;2:开审;3:type;4:显示已审;5:日期;6:审结;7:lat;8:lng;9:userEmail;10:id;11:挪的方向
-                let smis="<table style='width:100%'><thead><tr>"
-                +"<th style='width:15%'>名称</th><th style='width:5%'>通过</th><th style='width:15%'>位置</th>"
-                +"<th style='width:10%'>类型</th><th style='width:5%'>开审</th><th style='width:5%'>已审</th>"
-                +"<th style='width:20%'>时间</th><th style='width:8%'>纬度</th><th style='width:8%'>经度</th>"
-                +"<th style='width:14%'>挪po</th>"
-                +"</tr></thead>";
-                let smistmp="";let sstmp="";let ssok="";
-                smistmp=smis+"<tbody>";
-                //首页地图页，第一个标签：在审任务
-                mission.forEach(item => {
-                    let stitle = item.portalID ? `<td><a href='${item.imageUrl}' target='_blank'>${item.title}</a></td>` : `"<td>${item.title}</td>"`;
-                    let sstatus = "<td>"+item.status+"</td>";
-                    // 如果有值，就生成整个属性字符串，注意末尾带一个空格；没值就彻底留空
-                    let pownerAttr = item.submitter ? `powner="${item.submitter}" ` : '';
-                    let isOwner = item.submitter === userEmail;
-                    // 拼接时直接放入 pownerAttr
-                    let stypes = `<td><a href="javascript:void(0);" us="us1" owner="${isOwner}" tagName="${item.portalID}" ${pownerAttr}onclick="switchUserReviewDiv(${iowner});">${item.types}</a></td>`;
-                    let slatlng = `<td><a href="javascript:void(0);" us="us2" owner="${isOwner}" tagName="${item.portalID}" ${pownerAttr}onclick="switchUserReviewDiv(${iowner});">${item.types}</a></td>`;
-                    let sbegin = "<td>"+ (item.status === "审核" || item.status === "通过" ? "✓" : "" ) +"</td>";
-                    //所有任务中：已审只针对用户，所以不需要
-                    //let sownerstatus = "<td>" + (item.ownerstatus === true ? '✓' : '') +"</td>";
-                    let ssubmitteddate = item.portalID ? `<td><a href='${durl}/portal/portaluseremail/portal.${item.portalID}.useremail.json' target='_blank'>${item.submitteddate}</a></td>` : `<td>${item.submitteddate}</td>` ;
-                    let slat = `<td><a href="javascript:void(0);" onclick="openPortalOnMap(${item.lat},${item.lng},'${item.portalID}')";>` + item.lat+"</a></td>";
-                    let slng = "<td>"+item.lng+"</td>";
-                    let smove = "<td>"+(item.moveoptions === "右" ? "最右" :( item.moveoptions === "下" ? "最下" : (item.moveoptions+item.moveplace)))+"</td>";
-                    let ssubmitter = "<td>"+item.submitter+"</td>";
-                    smistmp += "<tr>" + stitle + sstatus + slatlng + stypes + sbegin + ssubmitteddate + slat + slng + smove + ssubmitter + "</tr>";
-                });
-                //console.log('homepage',mission);
-                let sultmp = "<div id='idUserEmail' style='display:none'><div><table><thead><tr><th>标题1</th><th>标题2</th><tr></thead><tbody><tr><td>数据1</td><td>数据2</td></tr></tbody></table></div></div>";
-                //console.log("missionPortal1",$("#missionPortal1"));
-                smistmp+="</tbody></table>";
-                //console.log(`smistmp`,smistmp);
-                // 使用const声明变量，避免意外修改
-                const parser = new DOMParser();
-                // 确保smistmp是有效的字符串，避免解析错误
-                if (typeof smistmp === 'string' && smistmp.trim() !== '') {
-                    try {
-                        // 解析HTML字符串
-                        const doc = parser.parseFromString(smistmp, "text/html");
-                        // 获取目标元素
-                        const missionPortal = document.querySelector("#missionPortal1");
-                        //console.log(`missionPortal`,missionPortal);
-
-                        if (missionPortal) {
-                            // 插入解析后的内容
-                            missionPortal.innerHTML = doc.body.innerHTML;
-                            //console.log("HTML内容已成功插入到missionPortal1");
-                        } else {
-                            console.error("未找到id为missionPortal1的元素");
-                        }
-                    } catch (error) {
-                        console.error("解析HTML时发生错误:", error);
-                    }
-                } else {
-                    console.warn("smistmp不是有效的HTML字符串，无法解析");
-                }
-                //console.log(smisssss.body.innerHTML);
-                //console.log("smistmp",smistmp);
-                replaceElement("#missionuser", sultmp);
-                //$("#missionuser").replaceWith(sultmp);
-                //console.log(smisssss);
-            }
-
-        } catch(e){console.log(e);}
-
-    } */
 
     // 通用函数：生成评审数据表格
     async function generateReviewTable(storageKey, displayLimit) {
