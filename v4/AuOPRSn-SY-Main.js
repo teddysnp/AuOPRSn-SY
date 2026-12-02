@@ -943,7 +943,7 @@
                 let ltd = document.getElementById("id-myheader-timertimelabel2");
                 if(ltd) updateTime(ltd, expiry);
 
-                Logger.print(portalData.title);
+                //Logger.print(portalData.title);
 
                 let tmpautoReview = localStorage.autoReview;
                 let ilimit = config.review.reviewTime * 60 +60 ;
