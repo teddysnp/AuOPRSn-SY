@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Follow
 // @namespace    AuOPR
-// @version      5.0.25.1
+// @version      5.0.26.1
 // @description  Following other people's review
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -102,9 +102,22 @@
         //missionGDoc = JSON.parse(localStorage.missionGDoc);
         //getLocalMissionList();
     }
-    const main = unsafeWindow.WayfarerMain;
+    const awaitWayfarerMain = async (tries = 30, interval = 100) => {
+        for (let i = 0; i < tries; i++) {
+            const main = unsafeWindow.WayfarerMain;
+
+            if (main?.ready?.userReady) {
+                return main;
+            }
+
+            await new Promise(resolve => setTimeout(resolve, interval));
+        }
+
+        throw new Error("等待 WayfarerMain 初始化超时");
+    };
     async function initUser() {
         // 等待用户信息初始化
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
 
         // 使用用户信息
@@ -292,62 +305,85 @@
     }
 
     //*********************  日志操作 *********************//
-    const Logger = {
-        groups: {},
 
-        // 分组、名称、数值
-        log(group, name, value) {
-            if (!this.groups[group]) {
-                this.groups[group] = [];
+    const Logger1 = {
+    groups: {},
+
+    // 分组、名称、数值
+    log(group, name, value) {
+        if (!this.groups[group]) {
+            this.groups[group] = [];
+        }
+
+        // 获取调用来源
+        const stack = new Error().stack;
+        const source = stack?.split("\n")[2]?.trim() ?? "unknown";
+
+        // 保存对象快照
+        let snapshot = value;
+
+        if (value !== null && typeof value === "object") {
+            try {
+                snapshot = structuredClone(value);
+            } catch (e) {
+                snapshot = value;
             }
+        }
 
-            // 保存对象快照
-            let snapshot = value;
+        this.groups[group].push({
+            name,
+            value: snapshot,
+            source
+        });
+    },
 
-            if (value !== null && typeof value === "object") {
-                try {
-                    snapshot = structuredClone(value);
-                } catch (e) {
-                    snapshot = value;
-                }
-            }
-
-            this.groups[group].push({
-                name,
-                value: snapshot
-            });
-        },
-
-        // 打印指定分组，支持多个分组
-        print(...groups) {
-            const names = groups.length
+    // 打印指定分组，支持多个分组
+    print(...groups) {
+        const names = groups.length
             ? groups.flat()
             : Object.keys(this.groups);
 
-            for (const group of names) {
-                const logs = this.groups[group];
+        for (const group of names) {
+            const logs = this.groups[group];
 
-                if (!logs) continue;
+            if (!logs) continue;
 
-                console.groupCollapsed(group);
+            console.groupCollapsed(group);
 
-                for (const item of logs) {
-                    console.log(item.name, item.value);
-                }
+            for (const item of logs) {
+                console.groupCollapsed(
+                    `%c${item.name} %c${item.source}`,
+                    "color:#2196F3;font-weight:bold",
+                    "color:#999"
+                );
+
+                console.log(item.value);
 
                 console.groupEnd();
             }
-        },
 
-        // 清除指定分组或全部
-        clear(group) {
-            if (group) {
-                delete this.groups[group];
-            } else {
-                this.groups = {};
-            }
+            console.groupEnd();
         }
+    },
+
+    // 清除指定分组或全部
+    clear(group) {
+        if (group) {
+            delete this.groups[group];
+        } else {
+            this.groups = {};
+        }
+    }
+};
+    const Logger = {
+
+        // 分组、名称、数值
+        log(group, name, value) {
+            console.log(name,value);
+        }
+
     };
+
 
     //*********************  CloudFlare SDK操作 *********************//
     const missionGDocFromSDK = {
@@ -655,7 +691,7 @@
                         }
                         let tmppayload = structuredClone(payload);
 
-                        Logger.log(data.id, "原版审核数据", payload);
+                        console.log("原版审核数据", payload);
 
                         // NEW + 挪 PO，直接用网络审核结果覆盖 data
                         if (cloudReviewData !== null && cloudReviewData.newLocation) {
@@ -683,13 +719,10 @@
                         // 保存提交前的数据
                         savePostData(tmppayload);
 
-                        Logger.log(data.id, "提交的审核数据", tmppayload);
-                        Logger.print(data.id);
-                        Logger.clear(data.id);
-                        //let titlescore = document.querySelector('#review-page-title');
-                        //if (titlescore) titlescore.textContent = "";
+                        console.log("提交的审核数据", tmppayload);
+                        console.log("⏸审核结束:", payload.id, portalData?.title );
+                        console.groupEnd();
 
-                        // 返回修改后的 payload
                         return tmppayload;
 
                     } catch (e) {
@@ -712,9 +745,10 @@
 
                     savePostData(payload);
 
-                    Logger.log(data.id, 'Skip POST:', payload);
-                    Logger.print(data.id);
-                    Logger.clear(data.id);
+                    console.log('Skip POST:', payload);
+                    //Logger.print(payload.id);
+                    //Logger.clear(payload.id);
+                    console.groupEnd();
 
                     return payload;
                 } ,
@@ -1381,23 +1415,25 @@
 
     //*********************  Inject操作 *********************//
     function injectLoadData(response) {
-        const DISLog = true;
+        const GROUP = "Follow-injectLoadData";
         awaitElement(() => (document.querySelector('[data-testid="review-new-flow"]') || document.querySelector('[data-testid="review-edit-flow"]') || document.querySelector('[data-testid="review-photo-flow"]')))
             .then((ref) => {
             try {
                 //if(DISLog) console.log('response',response);
                 const json = JSON.parse(response);
-                if(DISLog) console.log('json',json);
-                if (!json) return;
-                if (json.captcha || json==null) {
+                console.log('json',json);
+                if (!json || json.captcha || json==null || !json.result) {
                     return;
                 }
                 portalData = json.result;
-                if(DISLog) console.log('portalData',portalData);
-                if(!portalData) return;
+                console.log('portalData',portalData);
                 //if (missionGDoc.length === 0) {missionGDoc = JSON.parse(localStorage.missionGDoc);}
 //                if(!portalData.id || portalData.id==null) return;
-                setTimeout(function(){ loadReviewData(portalData); },200);
+                setTimeout(function(){
+                    loadReviewData(portalData, GROUP);
+                    //Logger.print(GROUP);
+                    //Logger.clear(GROUP);
+                },200);
 //                let testid = "74908645df72e5da08ebd13be138275c";
 //                loadReviewData(testid);
             } catch (e) {
@@ -1409,6 +1445,7 @@
     //申请页面
     async function injectManage(response) {
         const DISLOG = true;
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
         awaitElement(() => document.querySelector('app-submissions'))
@@ -1924,7 +1961,7 @@
 
 
     //判断云端是否有审核记录，执行跟审或任务审
-    async function loadReviewData(pdata){
+    async function loadReviewData(pdata, GROUP){
         function jsonFileNotExist() {
             cloudReviewData = null;
             setTimeout(function(){
@@ -1970,7 +2007,7 @@
             //console.log('合法 JSON：', data);
             //console.log("res", res);
 
-            let cloudReviewData = data;
+            cloudReviewData = data;
             let title=pdata.title;let lat=pdata.lat;let lng=pdata.lng;
             setDownLabel(this,'green');
             console.log("cloudReviewData",cloudReviewData);
@@ -1981,7 +2018,7 @@
                     setTimeout(function(){
                         let titlescore = document.querySelector('#review-page-title');
                         if (titlescore) titlescore.textContent = "照抄网络审核：略过";
-                        console.log("titlescore skip",titlescore.textContent);
+                        console.log("略过", titlescore.textContent);
                     },200);
                     tmpfollow.review = "skip";
                     let perr = document.querySelectorAll('[data-testid="header-review-actions"] > button');
@@ -2236,6 +2273,7 @@
                     for(let i=0;i<rdata.rejectReasons.length;i++){
                         //检举
                         if(["ABUSE", "FAKE", "PERSONAL","EXPLICIT","OFFENSIVE"].includes(rdata.rejectReasons[i])){
+                                console.log("检举", rdata.rejectReasons[i]);
                             let btncontainer = document.querySelector('.action-button-container');
                             if(btncontainer) {
                                 let btn = document.querySelectorAll('.wf-button');
@@ -2330,6 +2368,7 @@
                         }
                         else if (rdata.rejectReasons[i] === "UNSAFE")
                         {
+                                console.log("安全拒", rdata.rejectReasons[i]);
                             //document.querySelector("div[aria-labelledby='_r_q_']"); 弹出后的，在提交处用这个
                             //setTimeout(function(){
                             const btnsafe = document.querySelector("#safe-card")?.querySelector('button[aria-label="否"][aria-pressed="false"]');
@@ -2341,6 +2380,7 @@
                         }
                         else if (rdata.rejectReasons[i] === "TEMPORARY")
                         {
+                                console.log("临时拒", rdata.rejectReasons[i]);
                             const btntemp = document.querySelector("#permanent-location-card")?.querySelector('button[aria-label="否"][aria-pressed="false"]');
                             if(btntemp) {
                                 btntemp.click();
@@ -2466,11 +2506,8 @@
                     N: "否",
                     D: "懵"
                 })[char]);
-
                 let titlescore = document.querySelector('#review-page-title');
                 if (titlescore) titlescore.textContent = score1;
-                //let ilabel = document.getElementById("iduserlabel");
-                //if(ilabel) ilabel.textContent = tmptext;
                 console.log("iduserlabel",score1);
             },500);
             //console.log("return true");
@@ -2486,14 +2523,14 @@
 
     //*********************   *********************//
     function setUpLabel(obj,color){
-        Logger.log(DISLOG3, 'setUpLabel', obj);Logger.log(DISLOG3, 'setUpLabel', color);
+        console.log( 'setUpLabel', obj);console.log( 'setUpLabel', color);
         setTimeout(function(){
             let iup = document.getElementById("id-myheader-updownlabel1");
             if(iup) iup.style=`font-weight:bold;color:${color}`;
         },2000);
     }
     function setDownLabel(obj,color){
-        Logger.log(DISLOG3, 'setDownLabel', obj);Logger.log(DISLOG3, 'setDownLabel', color);
+        console.log( 'setDownLabel', obj);console.log( 'setDownLabel', color);
         const idown = document.getElementById("id-myheader-updownlabel2");
         if(idown) idown.style=`font-weight:bold;color:${color}`;
     }
@@ -2663,6 +2700,9 @@
               cloudData !== undefined;
 
         const isSkip = isSkipPayload(currentData);
+
+        console.group("本地保存审核数据");
+
         // =====================================================
         // 2. 判断是否需要上传
         // =====================================================
@@ -2699,14 +2739,14 @@
             shouldUpload = true;
         }
 
-        Logger.log(currentId, "云端数据:", cloudData);
-        Logger.log(currentId, "本次 payload:", currentData);
-        Logger.log(currentId, "云端是否存在:", hasCloudData);
-        Logger.log(currentId, "用户主动点击:", isUserClick);
-        Logger.log(currentId, "本次是否 skip:", isSkip);
-        Logger.log(currentId, "本次与云端是否一致:", !isDifferent);
-        Logger.log(currentId, "是否强制上传:", isForcedUpload);
-        Logger.log(currentId, "最终是否上传:", shouldUpload);
+        console.log("云端数据:", cloudData);
+        console.log("本次 payload:", currentData);
+        console.log("云端是否存在:", hasCloudData);
+        console.log("用户主动点击:", isUserClick);
+        console.log("本次是否 skip:", isSkip);
+        console.log("本次与云端是否一致:", !isDifferent);
+        console.log("是否强制上传:", isForcedUpload);
+        console.log("最终是否上传:", shouldUpload);
 
         // =====================================================
         // 3. 云端存在时，保存本地跟审记录
@@ -2730,8 +2770,8 @@
         // =====================================================
 
         if (!shouldUpload) {
-            Logger.log(currentId, "不上传:", currentId, portalData?.title );
-            Logger.log(currentId, "⏸审核结束:", currentId, portalData?.title );
+            console.log("不上传:", currentId, portalData?.title );
+            console.groupEnd();
             return;
         }
 
@@ -2739,7 +2779,7 @@
         // 5. 调用上传接口
         // =====================================================
 
-        Logger.log(currentId, "调用上传接口:", currentId, portalData?.title );
+        console.log("调用上传接口:", currentId, portalData?.title );
 
         try {
             const uploadData = prepareUploadData(data);
@@ -2747,11 +2787,13 @@
             if (!uploadData) {
 
                 if(DISLOG) console.warn("上传数据格式错误，取消上传");
+                console.groupEnd();
                 return;
 
             }
 
-            Logger.log(currentId, "最终上传数据:", uploadData);
+            console.log("最终上传数据:", uploadData);
+            console.groupEnd();
 
             await uploadPostData(uploadData);
 
@@ -2762,8 +2804,11 @@
     }
     //保存跟审记录 => 本地
     async function saveFollowData(followData) {
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
+
+        console.group("保存跟审");
 
         const storageKey = userEmail + "follow";
         let followList = [];
@@ -2799,11 +2844,13 @@
         );
 
         console.log("保存跟审记录:", followData);
+        console.groupEnd();
 
     }
 
     //保存上传记录 => 本地
     async function saveUploadHistory(tmpupload) {
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
 
@@ -2856,7 +2903,7 @@
             JSON.stringify(localpd)
         );
 
-        Logger.log(tmpupload.id, "保存本地上传记录:", tmpupload);
+        console.log("保存本地上传记录:", tmpupload);
 
     }
 
@@ -2865,6 +2912,7 @@
 
         const DISLOG = false;
 
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
 
@@ -2896,6 +2944,8 @@
             return;
 
         }
+
+        console.group("上传审核数据");
 
         // =====================================================
         // 3. 创建本地审核记录
@@ -2976,7 +3026,7 @@
 
         try {
 
-            Logger.log(id, "上传审核数据:", uploadData);
+            console.log("上传审核数据:", uploadData);
 
             const res = await missionGDocFromSDK.uploadDataToR2(
                 "portal/portalreview/",
@@ -2985,9 +3035,9 @@
                 id
             );
 
-            Logger.log(id, "审核上传结束:", id);
-            Logger.print(id);
-            Logger.clear(id);
+            console.log("审核上传结束:", id);
+            //Logger.print(id);
+            //Logger.clear(id);
 
         } catch (error) {
 
@@ -2998,6 +3048,8 @@
             );
 
         }
+
+        console.groupEnd();
 
     }
 
