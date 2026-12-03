@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Follow
 // @namespace    AuOPR
-// @version      5.0.27.1
+// @version      5.0.28.0
 // @description  Following other people's review
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -102,19 +102,6 @@
         //missionGDoc = JSON.parse(localStorage.missionGDoc);
         //getLocalMissionList();
     }
-    const awaitWayfarerMain = async (tries = 30, interval = 100) => {
-        for (let i = 0; i < tries; i++) {
-            const main = unsafeWindow.WayfarerMain;
-
-            if (main?.ready?.userReady) {
-                return main;
-            }
-
-            await new Promise(resolve => setTimeout(resolve, interval));
-        }
-
-        throw new Error("等待 WayfarerMain 初始化超时");
-    };
     async function initUser() {
         // 等待用户信息初始化
         const main = await awaitWayfarerMain();
@@ -304,6 +291,84 @@
         }
     }
 
+    //*********************  CloudFlare SDK操作 *********************//
+    const missionGDocFromSDK = {
+        get data() {
+            const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
+            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionGDoc ?? [];
+        },
+        async cfClass() {
+            const SDK = await waitForSDK();
+            return SDK.cfClass;
+        },
+        async ready() {
+            const SDK = await waitForSDK();
+            await SDK.ready;
+            return SDK.missionGDoc;
+        },
+
+        async refresh() {
+            const SDK = await waitForSDK();
+            await SDK.ready;
+            return SDK.refreshMission();
+        },
+
+        async readR2File(fileName) {
+            const SDK = await waitForSDK();
+            return SDK.readR2File(fileName);
+        },
+
+        async uploadDataToR2(...args) {
+            const SDK = await waitForSDK();
+            return SDK.uploadDataToR2(...args);
+        }
+    };
+    function waitForSDK(timeout = 15000, interval = 100) {
+        return new Promise((resolve, reject) => {
+            const startTime = Date.now();
+
+            const check = () => {
+                const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
+
+                if (SDK) {
+                    resolve(SDK);
+                    return;
+                }
+
+                if (Date.now() - startTime >= timeout) {
+                    reject(new Error('等待 CloudFlare SDK 加载超时'));
+                    return;
+                }
+
+                setTimeout(check, interval);
+            };
+
+            check();
+        });
+    }
+    // 等待 SDK 和首次数据初始化完成
+
+    const missionGDocReady = (async () => {
+        missionGDocAll = await missionGDocFromSDK.ready();
+        let filteredMarkers = missionGDocAll.filter(item => item.status === '提交' || item.status === '审核' );
+        missionGDoc = filteredMarkers;
+        console.log('follow',missionGDoc);
+        return missionGDocAll;
+    })();
+    async function awaitWayfarerMain(tries = 30, interval = 100) {
+        for (let i = 0; i < tries; i++) {
+            const main = unsafeWindow.WayfarerMain;
+
+            if (main?.ready?.userReady) {
+                return main;
+            }
+
+            await new Promise(resolve => setTimeout(resolve, interval));
+        }
+
+        throw new Error("等待 WayfarerMain 初始化超时");
+    }
+
     //*********************  日志操作 *********************//
 
     const Logger1 = {
@@ -384,71 +449,6 @@
 
     };
 
-
-    //*********************  CloudFlare SDK操作 *********************//
-    const missionGDocFromSDK = {
-        get data() {
-            const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
-            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionGDoc ?? [];
-        },
-        async cfClass() {
-            const SDK = await waitForSDK();
-            return SDK.cfClass;
-        },
-        async ready() {
-            const SDK = await waitForSDK();
-            await SDK.ready;
-            return SDK.missionGDoc;
-        },
-
-        async refresh() {
-            const SDK = await waitForSDK();
-            await SDK.ready;
-            return SDK.refreshMission();
-        },
-
-        async readR2File(fileName) {
-            const SDK = await waitForSDK();
-            return SDK.readR2File(fileName);
-        },
-
-        async uploadDataToR2(...args) {
-            const SDK = await waitForSDK();
-            return SDK.uploadDataToR2(...args);
-        }
-    };
-    function waitForSDK(timeout = 15000, interval = 100) {
-        return new Promise((resolve, reject) => {
-            const startTime = Date.now();
-
-            const check = () => {
-                const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
-
-                if (SDK) {
-                    resolve(SDK);
-                    return;
-                }
-
-                if (Date.now() - startTime >= timeout) {
-                    reject(new Error('等待 CloudFlare SDK 加载超时'));
-                    return;
-                }
-
-                setTimeout(check, interval);
-            };
-
-            check();
-        });
-    }
-    // 等待 SDK 和首次数据初始化完成
-
-    const missionGDocReady = (async () => {
-        missionGDocAll = await missionGDocFromSDK.ready();
-        let filteredMarkers = missionGDocAll.filter(item => item.status === '提交' || item.status === '审核' );
-        missionGDoc = filteredMarkers;
-        console.log('follow',missionGDoc);
-        return missionGDocAll;
-    })();
 
     //*********************  CloudFlare操作 *********************//
     // 配置 - CloudFlare
@@ -721,7 +721,6 @@
 
                         console.log("提交的审核数据", tmppayload);
                         console.log("⏸审核结束:", payload.id, portalData?.title );
-                        console.groupEnd();
 
                         return tmppayload;
 
@@ -748,7 +747,6 @@
                     console.log('Skip POST:', payload);
                     //Logger.print(payload.id);
                     //Logger.clear(payload.id);
-                    console.groupEnd();
 
                     return payload;
                 } ,
