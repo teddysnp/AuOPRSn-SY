@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Main
 // @namespace    AuOPR
-// @version      8.0.25.1
+// @version      8.0.26.0
 // @description  try to take over the world!
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -685,8 +685,6 @@
 
                 handler: (data) => {
 
-                    console.groupEnd();
-
                     if (DISFetchLog) {
                         console.log('捕捉到：/api/v1/vault/review:GET');
                     }
@@ -694,6 +692,8 @@
                     if (DISFetchLog) {
                         console.log('data:', data);
                     }
+                    console.groupEnd();
+                    console.groupEnd();
 
                     injectTimer(data.response);
 
@@ -1180,6 +1180,26 @@
                     placeholderA.replaceWith(b);
                     placeholderB.replaceWith(a);
                 } */
+        }
+        if(loc === "池中" ){
+            awaitElement((ref) => (document.getElementById("id-reviewheader-reviewing")))
+                .then(async ref => {
+                let title1 = ref;
+                let title2 = document.getElementById("id-reviewheader-wait");
+                let title3 = document.getElementById("id-reviewheader-reviewed");
+
+                const targetText = `[${portalData.title}]`;
+
+                [title1, title2].forEach(el => {
+                    if (!el || el === title3) return;
+
+                    el.querySelectorAll('a').forEach(a => {
+                        if (a.textContent.trim() === targetText) {
+                            title3.appendChild(a);
+                        }
+                    });
+                });
+            });
         }
     }
     //超时处理
@@ -2138,18 +2158,18 @@
                     if (item.status === "提交" ||item.status === "审核" ){
                     //console.log("item.status",item.status);
                         if(item.ownerstatus){
-                            tmmiss1+="[<a href='"+item.imageUrl+"' target='_blank'>"+item.title+"</a>]";
+                            tmmiss1+="<a href='"+item.imageUrl+"' target='_blank'>["+item.title+"]</a>";
                         } else {
                             if(item.status === "审核"){
-                                tmmiss2+="[<a href='"+item.imageUrl+"' target='_blank'>"+item.title+"</a>]";
+                                tmmiss2+="<a href='"+item.imageUrl+"' target='_blank'>["+item.title+"]</a>";
                             } else {
-                                tmmiss3+="[<a href='https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/images/"+item.title+".png' target='_blank'>"+item.title+"</a>]";
+                                tmmiss3+="<a href='https://raw.githubusercontent.com/teddysnp/AuOPRSn-SY/main/images/"+item.title+".png' target='_blank'>["+item.title+"]</a>";
                             }
                         }
                     }
                     else {
                         if(item.submitter != userEmail)
-                            tmmiss2+="[<a href='"+item.imageUrl+"' target='_blank'>"+item.title+"</a>]";
+                            tmmiss2+="<a href='"+item.imageUrl+"' target='_blank'>["+item.title+"]</a>";
                         //tmmiss2+="["+tmpmissionlist[j][0]+"]";
                     }
                 })
@@ -2516,9 +2536,9 @@
     padding: 0 !important;
     display: flex !important;
     flex: '0 0 50%';
-    flex-direction: row !important;
+    flex-direction: column !important;
     align-items: stretch !important;
-    gap: 50px !important;
+    gap: 0px !important;
 }
 .myheader-container {
     height: auto !important;
@@ -3121,6 +3141,8 @@
 
     async function onPageLoaded() {
         //console.log('页面加载完成');
+        console.groupEnd();
+        console.groupEnd();
         initElement();
         onPageChange();
     }
