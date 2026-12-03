@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Options1
 // @namespace    AuOPR
-// @version      3.0.5.1
+// @version      3.0.7.0
 // @description  任务管理面板（双标签页+会话级折叠状态保持+SPA适配）
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -147,6 +147,132 @@
             stylesInjected = true;
         }
     }
+
+    const missionGDocFromSDK1 = {
+        // 同步读取当前数据，不等待
+        get data() {
+            const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
+            return SDK?.missionGDoc ?? [];
+        },
+
+        // 等待 SDK 加载，并等待 SDK 初始化完成
+        async ready() {
+            const SDK = await waitForSDK();
+            await SDK.ready;
+            return SDK.missionGDoc;
+        },
+
+        // 主动刷新云端数据
+        async refresh() {
+            const SDK = await waitForSDK();
+            await SDK.ready;
+            return SDK.refreshMission();
+        }
+    };
+    function waitForSDK1(timeout = 15000, interval = 100) {
+        return new Promise((resolve, reject) => {
+            const startTime = Date.now();
+
+            const timer = setInterval(() => {
+                const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
+
+                if (SDK) {
+                    clearInterval(timer);
+                    resolve(SDK);
+                    return;
+                }
+
+                if (Date.now() - startTime >= timeout) {
+                    clearInterval(timer);
+                    reject(new Error('等待 CloudFlare SDK 加载超时'));
+                }
+            }, interval);
+        });
+    }
+
+    const missionGDocFromSDK = {
+        get data() {
+            const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
+            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionGDoc ?? [];
+        },
+        get version() {
+            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionVersion ?? 0;
+        },
+        async cfClass() {
+            const SDK = await waitForSDK();
+            return SDK.cfClass;
+        },
+        async ready() {
+            const SDK = await waitForSDK();
+            await SDK.ready;
+            return SDK.missionGDoc;
+        },
+
+        async refresh() {
+            const SDK = await waitForSDK();
+            await SDK.ready;
+            return SDK.refreshMission();
+        },
+
+        async readR2File(fileName) {
+            const SDK = await waitForSDK();
+            return SDK.readR2File(fileName);
+        },
+
+        async uploadDataToR2(...args) {
+            const SDK = await waitForSDK();
+            return SDK.uploadDataToR2(...args);
+        }
+    };
+    function waitForSDK(timeout = 15000, interval = 100) {
+        return new Promise((resolve, reject) => {
+            const startTime = Date.now();
+
+            const check = () => {
+                const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
+
+                if (SDK) {
+                    resolve(SDK);
+                    return;
+                }
+
+                if (Date.now() - startTime >= timeout) {
+                    reject(new Error('等待 CloudFlare SDK 加载超时'));
+                    return;
+                }
+
+                setTimeout(check, interval);
+            };
+
+            check();
+        });
+    }
+    // 等待 SDK 和首次数据初始化完成
+    let missionGDoc = [];
+
+    const missionGDocReady = (async () => {
+        missionGDocAll = await missionGDocFromSDK.ready();
+        let filteredMarkers = missionGDocAll.filter(item => item.status === '提交' || item.status === '审核' );
+        missionGDoc = filteredMarkers;
+        console.log('option1',missionGDoc);
+        return missionGDocAll;
+    })();
+
+    async function awaitWayfarerMain(tries = 30, interval = 100) {
+        for (let i = 0; i < tries; i++) {
+            const main = unsafeWindow.WayfarerMain;
+
+            if (main?.ready?.userReady) {
+                return main;
+            }
+
+            await new Promise(resolve => setTimeout(resolve, interval));
+        }
+
+        throw new Error("等待 WayfarerMain 初始化超时");
+    }
+
+
 
     // 从sessionStorage读取折叠状态
     function getCollapseState() {
@@ -478,7 +604,9 @@
 
     //addPanelToMapView 函数（插入同级分割条）
     async function addPanelToMapView() {
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
+
         let userEmail = main.global.user.userEmail;
         // 新版地图主容器
         const mapView = document.querySelector('[data-testid="mapview-page"]');
@@ -616,126 +744,16 @@
     let followPortalDisplay = 50;
     let uploadPortalDisplay = 50;
 
-    const missionGDocFromSDK1 = {
-        // 同步读取当前数据，不等待
-        get data() {
-            const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
-            return SDK?.missionGDoc ?? [];
-        },
-
-        // 等待 SDK 加载，并等待 SDK 初始化完成
-        async ready() {
-            const SDK = await waitForSDK();
-            await SDK.ready;
-            return SDK.missionGDoc;
-        },
-
-        // 主动刷新云端数据
-        async refresh() {
-            const SDK = await waitForSDK();
-            await SDK.ready;
-            return SDK.refreshMission();
-        }
-    };
-    function waitForSDK1(timeout = 15000, interval = 100) {
-        return new Promise((resolve, reject) => {
-            const startTime = Date.now();
-
-            const timer = setInterval(() => {
-                const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
-
-                if (SDK) {
-                    clearInterval(timer);
-                    resolve(SDK);
-                    return;
-                }
-
-                if (Date.now() - startTime >= timeout) {
-                    clearInterval(timer);
-                    reject(new Error('等待 CloudFlare SDK 加载超时'));
-                }
-            }, interval);
-        });
-    }
-
-    const missionGDocFromSDK = {
-        get data() {
-            const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
-            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionGDoc ?? [];
-        },
-        get version() {
-            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionVersion ?? 0;
-        },
-        async cfClass() {
-            const SDK = await waitForSDK();
-            return SDK.cfClass;
-        },
-        async ready() {
-            const SDK = await waitForSDK();
-            await SDK.ready;
-            return SDK.missionGDoc;
-        },
-
-        async refresh() {
-            const SDK = await waitForSDK();
-            await SDK.ready;
-            return SDK.refreshMission();
-        },
-
-        async readR2File(fileName) {
-            const SDK = await waitForSDK();
-            return SDK.readR2File(fileName);
-        },
-
-        async uploadDataToR2(...args) {
-            const SDK = await waitForSDK();
-            return SDK.uploadDataToR2(...args);
-        }
-    };
-    function waitForSDK(timeout = 15000, interval = 100) {
-        return new Promise((resolve, reject) => {
-            const startTime = Date.now();
-
-            const check = () => {
-                const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
-
-                if (SDK) {
-                    resolve(SDK);
-                    return;
-                }
-
-                if (Date.now() - startTime >= timeout) {
-                    reject(new Error('等待 CloudFlare SDK 加载超时'));
-                    return;
-                }
-
-                setTimeout(check, interval);
-            };
-
-            check();
-        });
-    }
-    // 等待 SDK 和首次数据初始化完成
-    let missionGDoc = [];
-
-    const missionGDocReady = (async () => {
-        missionGDocAll = await missionGDocFromSDK.ready();
-        let filteredMarkers = missionGDocAll.filter(item => item.status === '提交' || item.status === '审核' );
-        missionGDoc = filteredMarkers;
-        console.log('option1',missionGDoc);
-        return missionGDocAll;
-    })();
-
-    const main = unsafeWindow.WayfarerMain;
     async function initUser() {
         // 等待用户信息初始化
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
 
         // 使用用户信息
         console.log('mainuser',main.global.user.userEmail);
         console.log('mainuser',main.global.user.performance);
     }
-    initUser();
+
     // ================== 配置 - CloudFlare 结束 ===================//
 
     // 节点等待轮询函数
@@ -922,75 +940,72 @@
                 map.setZoom(zoom);
             });
         };
-        function putMarkerOnMap(lat, lng, title){
-            getWfMap().then((map) => {
-                const color = "#a855f7";
-                let icon = {
-                    // 自定义SVG路径：靶心十字（中心圆 + 横竖十字线）
-                    path: 'M 0,0 m -4,0 a 4,4 0 1,1 8,0 a 4,4 0 1,1 -8,0 M -8,0 H 8 M 0,-8 V 8',
-                    scale: 4, // 由于path中已定义尺寸，scale设为1即可（如需整体缩放可调整此值）
-                    fillColor: 'RED',       // 填充色（中心圆）
-                    fillOpacity: 0.9,         // 填充透明度
-                    strokeColor: 'Golden',    // 描边色（十字线+圆边框）
-                    strokeWeight: 2           // 描边宽度
-                };
-                const titleText = `A`;
 
-                // Titles only shown at/above zoom threshold
-                const zoom = map.getZoom ? map.getZoom() : null;
+        let blinkTimer = null;
+        let blinkTimeout = null;
+
+        function putMarkerOnMap(lat, lng, title) {
+            getWfMap().then((map) => {
+
+                const icon = {
+                    path: 'M 0,0 m -4,0 a 4,4 0 1,1 8,0 a 4,4 0 1,1 -8,0 M -8,0 H 8 M 0,-8 V 8',
+                    scale: 4,
+                    fillColor: '#FF0000',
+                    fillOpacity: 0.9,
+                    strokeColor: '#FFD700',
+                    strokeWeight: 2
+                };
+
                 if (!marker) {
                     marker = new google.maps.Marker({
                         map: null,
                         position: { lat, lng },
-                        title: title,
+                        title,
                         icon,
                         draggable: false,
                         optimized: false
                     });
+                } else {
+                    marker.setPosition({ lat, lng });
+                    marker.setTitle(title);
+                    marker.setIcon(icon);
                 }
-                // 保存marker的原始样式（用于闪烁结束后恢复）
-                const originalFillOpacity = icon.fillOpacity;
-                // 声明定时器变量（便于后续清理）
-                let blinkTimer = null;
-                // 添加marker到地图并触发闪烁
-                if (!marker.getMap()) {
-                    marker.setMap(map);
-                    // 启动2秒闪烁效果
-                    startBlinking(marker);
-                }
-                //让marker闪烁2秒的函数 * @param {google.maps.Marker} marker - 要闪烁的marker
-                function startBlinking(marker) {
-                    // 先清除可能存在的旧定时器（避免重复闪烁）
-                    if (blinkTimer) clearInterval(blinkTimer);
 
-                    let isVisible = true; // 标记当前是否显示
-                    const blinkInterval = 300; // 闪烁间隔（ms），值越小闪烁越快
+                // 添加到地图
+                marker.setMap(map);
 
-                    // 启动闪烁定时器
-                    blinkTimer = setInterval(() => {
-                        // 切换透明度：显示时设为0.9，隐藏时设为0（也可改用visible属性）
-                        const newOpacity = isVisible ? 0 : originalFillOpacity;
-                        // 更新marker的icon样式
-                        marker.setIcon({
-                            ...marker.getIcon(), // 继承原有样式
-                            fillOpacity: newOpacity
-                        });
-                        isVisible = !isVisible; // 切换状态
-                    }, blinkInterval);
-
-                    // 2秒后停止闪烁，并恢复原始样式
-                    setTimeout(() => {
-                        clearInterval(blinkTimer);
-                        blinkTimer = null;
-                        // 恢复marker的原始透明度
-                        marker.setIcon({
-                            ...marker.getIcon(),
-                            fillOpacity: originalFillOpacity
-                        });
-                    }, 2000); // 2000ms = 2秒
-                }
+                // 开始闪烁
+                startBlinking(marker);
             });
-        };
+        }
+
+        function startBlinking(marker) {
+
+            // 清除之前的定时器
+            clearInterval(blinkTimer);
+            clearTimeout(blinkTimeout);
+
+            let isVisible = true;
+            const blinkInterval = 300;
+
+            // 确保初始显示
+            marker.setVisible(true);
+
+            // 整体闪烁
+            blinkTimer = setInterval(() => {
+                isVisible = !isVisible;
+                marker.setVisible(isVisible);
+            }, blinkInterval);
+
+            // 2秒后彻底移除
+            blinkTimeout = setTimeout(() => {
+                clearInterval(blinkTimer);
+                blinkTimer = null;
+                blinkTimeout = null;
+
+                marker.setMap(null);
+            }, 2000);
+        }
     }
 
     // 全局变量：缓存弹窗和遮罩元素，避免重复创建
@@ -1103,6 +1118,7 @@
     //核心函数：切换用户审核弹窗（重写版） @param {number} iowner - 传入的owner标识
     switchUserReviewDiv = async function(iowner) {
         console.log("switchUserReviewDiv", iowner);
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
         async function saveUserMark(id, userEmail, performance) {
@@ -1428,8 +1444,6 @@
         }
     };
 
-
-
     // 补充：确保弹窗样式类生效（可根据需要调整）
     const style = document.createElement('style');
     style.textContent = `
@@ -1444,8 +1458,10 @@
     // 通用函数：生成评审数据表格
     async function generateReviewTable(storageKey, displayLimit) {
         await missionGDocReady;
-        // 1. 安全读取并解析本地存储数据
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
+        // 1. 安全读取并解析本地存储数据
+
         let userEmail = main.global.user.userEmail;
         let reviewData = [];
 
@@ -1581,6 +1597,7 @@
 
     //跟审及上传HTML
     async function getFollowHTML() {
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
         if(userEmail === null) {
@@ -1589,6 +1606,7 @@
         return getHTML(userEmail);
     }
     async function getUploadHTML() {
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
         if (userEmail === null) {
@@ -1623,6 +1641,7 @@
     }
     //所有任务HTML(首页地图页，第二个标签：所有任务)
     async function getMissionHTMLAccepted(iowner) {
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
         function getHTML() {
@@ -1693,6 +1712,7 @@
     }
     //在审任务HTML
     async function getMissionHTML(iowner) {
+        const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
         // 等待获取任务数据（现在处于async函数中，可安全使用await）
@@ -2314,11 +2334,16 @@ a.my-portal-link:hover {
 
     // 初始化
     // 页面加载后执行（延时确保DOM渲染完成）
-    window.addEventListener('load', () => setTimeout( function() {
+    function initPage(){
+        initUser();
         addPanelToMapView();
         observeMapViewLoading();
         setupMapRouteWatcher();
         initNodes();
-    }, 300));
-
+    }
+    if (document.readyState === 'complete') {
+        initPage();
+    } else {
+        window.addEventListener('load', initPage, { once: true });
+    }
 })();
