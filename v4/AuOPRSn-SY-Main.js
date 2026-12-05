@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Main
 // @namespace    AuOPR
-// @version      8.0.26.0
+// @version      8.0.26.1
 // @description  try to take over the world!
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -327,10 +327,132 @@
     }
 
     //*********************  CloudFlare SDK操作 *********************//
+
     const missionFromSDK = {
+
+        // 获取 SDK，并等待首次初始化
+        async getSDK() {
+            const SDK = await waitForSDK();
+            await SDK.ready;
+            return SDK;
+        },
+
+        // Mission 数据
+        get data() {
+            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionGDoc ?? [];
+        },
+
+        // Mission 初始化
+        async ready() {
+            const SDK = await this.getSDK();
+            return SDK.missionGDoc;
+        },
+
+        // 刷新 Mission
+        async refresh() {
+            const SDK = await this.getSDK();
+            return SDK.refreshMission();
+        },
+
+        // CloudFlare 数据操作
+        async getDataById(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.getDataById(...args);
+        },
+
+        async getDatasByStatus(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.getDatasByStatus(...args);
+        },
+
+        async addData(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.addData(...args);
+        },
+
+        async updateData(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.updateData(...args);
+        },
+
+        async deleteData(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.deleteData(...args);
+        },
+
+        // R2 操作
+        async readR2File(...args) {
+            const SDK = await this.getSDK();
+            return SDK.readR2File(...args);
+        },
+
+        async uploadDataToR2(...args) {
+            const SDK = await this.getSDK();
+            return SDK.uploadDataToR2(...args);
+        },
+
+        // 打卡
+        async updateReviewMark(...args) {
+            const SDK = await this.getSDK();
+            return SDK.updateReviewMark(...args);
+        }
+    };
+
+    // 等待 SDK 加载
+    function waitForSDK(timeout = 15000, interval = 100) {
+        return new Promise((resolve, reject) => {
+            const startTime = Date.now();
+
+            const check = () => {
+                const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
+
+                if (SDK) {
+                    resolve(SDK);
+                    return;
+                }
+
+                if (Date.now() - startTime >= timeout) {
+                    reject(new Error('等待 CloudFlare SDK 加载超时'));
+                    return;
+                }
+
+                setTimeout(check, interval);
+            };
+
+            check();
+        });
+    }
+
+    // 等待 SDK 和首次数据初始化完成
+    const missionReady = (async () => {
+        global.missionAll = await missionFromSDK.ready();
+
+        global.mission = global.missionAll.filter(
+            item => item.status === '提交' || item.status === '审核'
+        );
+
+        console.log('follow', global.mission);
+
+        return global.missionAll;
+    })();
+    async function awaitWayfarerMain(tries = 30, interval = 100) {
+        for (let i = 0; i < tries; i++) {
+            const main = unsafeWindow.WayfarerMain;
+
+            if (main?.ready?.userReady) {
+                return main;
+            }
+
+            await new Promise(resolve => setTimeout(resolve, interval));
+        }
+
+        throw new Error("等待 WayfarerMain 初始化超时");
+    }
+
+    /*    const missionFromSDK = {
         get data() {
             const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
-            return unsafeWindow.AuOPRSnCloudFlareSDK?.mission ?? [];
+            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionGDoc ?? [];
         },
         get cfClass() {
             return unsafeWindow.AuOPRSnCloudFlareSDK?.cfClass;
@@ -393,7 +515,7 @@
         global.mission = filteredMarkers;
         console.log('follow',global.mission);
         return global.missionAll;
-    })();
+    })();*/
 
     //*********************  请求 *********************//
     // 修复XMLHttpRequest封装，仅在请求完成（readyState=4）时处理响应
@@ -1554,7 +1676,7 @@
                             item.supportingImageUrls = portaldata.supportingImageUrls;
                         }
                         let updateField={portalID:portaldata.id,status:item.status,responsedate:formatDate(new Date(),"yyyy-MM-dd"),imageUrl:item.imageUrl,supportingImageUrls:item.supportingImageUrls};
-                        await missionFromSDK.cfClass.updateData(
+                        await missionFromSDK.updateData(
                             item.id, updateField,
                             (res) => {
                                  console.log("更新任务状态为开审成功"+portaldata.id,res);
