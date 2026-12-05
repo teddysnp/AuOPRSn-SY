@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Follow
 // @namespace    AuOPR
-// @version      5.0.28.0
+// @version      5.0.29.1
 // @description  Following other people's review
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -323,6 +323,101 @@
             return SDK.uploadDataToR2(...args);
         }
     };
+    /*function waitForSDK(timeout = 15000, interval = 100) {
+        return new Promise((resolve, reject) => {
+            const startTime = Date.now();
+
+            const check = () => {
+                const SDK = unsafeWindow.AuOPRSnCloudFlareSDK;
+
+                if (SDK) {
+                    resolve(SDK);
+                    return;
+                }
+
+                if (Date.now() - startTime >= timeout) {
+                    reject(new Error('等待 CloudFlare SDK 加载超时'));
+                    return;
+                }
+
+                setTimeout(check, interval);
+            };
+
+            check();
+        });
+    }*/
+    // 等待 SDK 和首次数据初始化完成
+    const missionFromSDK = {
+
+        // 获取 SDK，并等待首次初始化
+        async getSDK() {
+            const SDK = await waitForSDK();
+            await SDK.ready;
+            return SDK;
+        },
+
+        // Mission 数据
+        get data() {
+            return unsafeWindow.AuOPRSnCloudFlareSDK?.missionGDoc ?? [];
+        },
+
+        // Mission 初始化
+        async ready() {
+            const SDK = await this.getSDK();
+            return SDK.missionGDoc;
+        },
+
+        // 刷新 Mission
+        async refresh() {
+            const SDK = await this.getSDK();
+            return SDK.refreshMission();
+        },
+
+        // CloudFlare 数据操作
+        async getDataById(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.getDataById(...args);
+        },
+
+        async getDatasByStatus(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.getDatasByStatus(...args);
+        },
+
+        async addData(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.addData(...args);
+        },
+
+        async updateData(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.updateData(...args);
+        },
+
+        async deleteData(...args) {
+            const SDK = await this.getSDK();
+            return SDK.cfClass.deleteData(...args);
+        },
+
+        // R2 操作
+        async readR2File(...args) {
+            const SDK = await this.getSDK();
+            return SDK.readR2File(...args);
+        },
+
+        async uploadDataToR2(...args) {
+            const SDK = await this.getSDK();
+            return SDK.uploadDataToR2(...args);
+        },
+
+        // 打卡
+        async updateReviewMark(...args) {
+            const SDK = await this.getSDK();
+            return SDK.updateReviewMark(...args);
+        }
+    };
+
+    // 等待 SDK 加载
     function waitForSDK(timeout = 15000, interval = 100) {
         return new Promise((resolve, reject) => {
             const startTime = Date.now();
@@ -346,10 +441,9 @@
             check();
         });
     }
-    // 等待 SDK 和首次数据初始化完成
 
     const missionGDocReady = (async () => {
-        missionGDocAll = await missionGDocFromSDK.ready();
+        missionGDocAll = await missionFromSDK.ready();
         let filteredMarkers = missionGDocAll.filter(item => item.status === '提交' || item.status === '审核' );
         missionGDoc = filteredMarkers;
         console.log('follow',missionGDoc);
@@ -1442,7 +1536,7 @@
 
     //申请页面
     async function injectManage(response) {
-        const DISLOG = true;
+        const DISLOG = false;
         const main = await awaitWayfarerMain();
         await main.ready.userReady;
         let userEmail = main.global.user.userEmail;
@@ -1645,7 +1739,7 @@
                                 localStorage.setItem("missionGDoc",JSON.stringify(missionGDoc));
                                 let updateField={status:item.status,title:item.title,lat:item.lat,lng:item.lng,submitter:item.submitter,nominateID:item.nominateID};
                                 //cfClass.updateData(
-                                const res = await missionGDocFromSDK.updateData(
+                                const res = await missionFromSDK.updateData(
                                     item.id, updateField,
                                     (res) => {
                                         console.log("更新任务成功"+item.id+","+item.title,res);
@@ -3026,7 +3120,7 @@
 
             console.log("上传审核数据:", uploadData);
 
-            const res = await missionGDocFromSDK.uploadDataToR2(
+            const res = await missionFromSDK.uploadDataToR2(
                 "portal/portalreview/",
                 "portal." + id + ".json",
                 uploadData,
