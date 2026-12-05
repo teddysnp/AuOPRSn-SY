@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AuOPRSn-SY-Main
 // @namespace    AuOPR
-// @version      8.0.26.1
+// @version      8.1.0.1
 // @description  try to take over the world!
 // @author       SnpSL
 // @match        https://wayfarer.nianticlabs.com/*
@@ -1123,7 +1123,7 @@
 
                 //提交在这里
                 const DISSUBLOG = false;
-                if( autoReview === "true" )
+                if( autoReview === "true" && document.URL === "https://wayfarer.scopely.com/review")
                 {
                     //提交 : 倒计时0 或者剩余时间在60秒内，提交
                     if(submitCountDown <= 0 || ( (Math.ceil((expiry - new Date().getTime()) / 1000)) < ilimit ) ) {
@@ -1203,13 +1203,14 @@
                         }
                     }
                     //时间未到，不提交，修改submitCountDown减1
-                    if(autoReview === "true") {
+                    if(autoReview === "true" && document.URL === "https://wayfarer.scopely.com/review")
+                    {
                         submitCountDown--;
                         if(dvautolabel) dvautolabel.textContent = '自动';
                     }
                 } else
                 {
-                    if(dvautolabel) dvautolabel.textContent = '手动';
+                    if(dvautolabel && document.URL === "https://wayfarer.scopely.com/review") dvautolabel.textContent = '手动';
                 }
 
             }, 1000);
@@ -3050,7 +3051,12 @@
         //console.log('已进入 Review 页面', location.href);
         if (location.href === 'https://wayfarer.scopely.com/review') {
             onReviewPage();
+            return;
         };
+        console.groupEnd();
+        console.groupEnd();
+        console.log('已进入页面:', location.href);
+
     }
 
     // 监控 pushState / replaceState
